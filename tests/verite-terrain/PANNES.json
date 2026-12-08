@@ -1,0 +1,17 @@
+{
+  "_note": "Gabarit de vérité terrain d'un fichier réel — à remplir par vous, à la main, dans Excel. Un null signifie « pas encore rempli ». Les clés qui commencent par _ sont des commentaires, aucun code ne les lit. Aucune valeur n'est préremplie : ce serait vous souffler la réponse.",
+  "_feuille_note": "feuille retenue par vous le 08/12/2026, parmi les cinq du classeur. Le gabarit porte ce choix ; le reste se remplit à la main.",
+  "fichier": "PANNES.xlsx",
+  "redige_par": null,
+  "redige_le": null,
+  "feuille": "Pannes",
+  "ligne_entete": null,
+  "premiere_ligne_donnees": null,
+  "derniere_ligne_donnees": null,
+  "colonnes": [],
+  "lignes_a_exclure": [],
+  "commentaires": null,
+  "_colonnes_note": "Une entrée par colonne exploitable, dans l'ordre du classeur : {\"lettre\": \"B\", \"intitule\": \"…\", \"type\": \"texte|date|entier|décimal|pourcentage|booléen|inconnu\", \"utiliser\": \"oui|non|à demander\"}.",
+  "_lignes_note": "Une entrée par ligne à écarter : {\"ligne\": 20, \"raison\": \"…\"}. Tableau vide = aucune ligne à exclure.",
+  "_ordre": "1. ouvrir le classeur dans Excel ; 2. remplir ce fichier ; 3. seulement ensuite comparer à ce que dit scripts/inventaire.py ; 4. noter les écarts dans commentaires."
+}

@@ -16,13 +16,20 @@ rien, n'ouvre aucun port et ne se connecte à rien.
 |---|---|
 | `TestPointDeControle` | `/health` répond 200 et renvoie exactement les trois champs attendus, sans divulguer de chemin de la machine. |
 | `TestInventaireSurLeKit` | Passé sur les dix fichiers du kit, l'inventaire retrouve les cinq pièges documentés (`01` en-tête ligne 6 et ligne TOTAL, `02` quatre régions sur douze cellules, `06` trois sous-totaux et en-tête répété, `07` feuille masquée, `10` 49 999 lignes) et ne modifie aucun fichier du kit (empreintes comparées avant et après). |
-| `TestAucunCodeDuProduitNeLitLeKit` | Aucun fichier de `backend/`, `frontend/app/` ou `scripts/` ne contient de chemin vers le kit. |
+| `TestAucunCodeDuProduitNeLitLeKit` | Aucun fichier de `backend/`, `frontend/app/` ou `scripts/` ne lit les fiches, le manifeste ni le `README.md` du kit ; `backend/` et `frontend/app/` ne nomment pas même le dossier du kit. |
 
 ## Ce qu'elle ne vérifie pas
 
 - La page web : aucun navigateur n'est piloté, la page est seulement compilée
   par `bun run build`.
 - La phase 1 et au-delà : rien n'existe encore.
+
+Pour l'état d'avancement (fichiers réels, fiches, gabarits encore vides), il
+existe un second contrôle, en lecture seule :
+
+```bash
+.venv/Scripts/python scripts/etat_phase0.py
+```
 
 ## Durée
 

@@ -15,6 +15,21 @@ type Etat =
   | { joignable: true; statut: string; service: string; version: string }
   | { joignable: false; raison: string };
 
+/** Traduit l'échec technique en une phrase lisible, sans rien supposer. */
+function raisonLisible(erreur: unknown): string {
+  if (erreur instanceof Error) {
+    if (erreur.name === "TimeoutError") {
+      return "aucune réponse en 4 secondes";
+    }
+    const cause = (erreur as { cause?: { code?: string } }).cause;
+    if (cause?.code === "ECONNREFUSED") {
+      return "rien n'écoute sur cette adresse";
+    }
+    return erreur.message;
+  }
+  return String(erreur);
+}
+
 async function interroger(): Promise<Etat> {
   try {
     const reponse = await fetch(`${API_URL}/health`, {
@@ -36,10 +51,7 @@ async function interroger(): Promise<Etat> {
       version: typeof champs.version === "string" ? champs.version : "inconnue",
     };
   } catch (erreur) {
-    return {
-      joignable: false,
-      raison: erreur instanceof Error ? erreur.message : String(erreur),
-    };
+    return { joignable: false, raison: raisonLisible(erreur) };
   }
 }
 

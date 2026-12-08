@@ -102,8 +102,16 @@ Ce qu'il vérifie :
 
 1. `/health` répond 200 avec exactement `statut`, `service`, `version`, et la réponse ne contient aucun chemin de la machine.
 2. Passé sur les dix fichiers du kit, l'inventaire retrouve les cinq pièges documentés, et les empreintes SHA-256 des fichiers du kit sont identiques avant et après (l'inventaire n'écrit jamais dans le dossier analysé).
-3. Aucun fichier de `backend/`, `frontend/app/` ou `scripts/` ne contient un chemin vers le kit.
+3. Aucun fichier de `backend/`, `frontend/app/` ou `scripts/` ne lit les fiches, le manifeste ni le `README.md` du kit. Nommer le dossier du kit reste permis : c'est le corpus à analyser, et le contrôle de la phase 0 doit compter ses dix fichiers ; `backend/` et `frontend/app/`, qui n'ont jamais à le faire, ne le nomment pas du tout. Première version du test trop large : elle refusait le mot `kit-de-depart` partout, ce qui n'est pas la règle écrite.
 
 Les attendus sont écrits dans le test, pas importés du `manifeste.json` : le test a le droit de lire les fiches (règle 1 du message), mais s'il recopiait le manifeste, une erreur du kit rendrait le test complice de cette erreur.
 
 Ce qu'il ne fait pas, et qui reste vérifié à la main : la page web (aucun navigateur n'est piloté par le test).
+
+## 14. Contrôle d'état de la phase 0
+
+`scripts/etat_phase0.py` dit en une page ce qui manque pour clore la phase 0. Il est en **lecture seule** : il compte les classeurs du kit et les fichiers réels déposés, cherche une fiche par fichier réel, lit les gabarits de vérité terrain et liste leurs champs encore vides. Code de sortie `1` tant qu'il reste un point bloquant, `0` sinon.
+
+**Ce qu'il ne prétend pas savoir** : les critères techniques (`/health`, inventaire sans plantage, code du produit sans lien vers les réponses du kit). Il les renvoie à la commande de test au lieu de les deviner.
+
+**Point non tranché** : où vivent les fiches des fichiers réels. Le contrôle cherche une fiche portant le même nom que le classeur dans `corpus/phase-0/fichiers-utilisateur/`, et signale l'absence — il n'impose pas un dossier que personne n'a décidé. À trancher quand les premiers fichiers arriveront.

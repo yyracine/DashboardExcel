@@ -11,7 +11,9 @@ Ce qui est vérifié :
      port : le test ne dépend ni d'un serveur déjà lancé ni d'un réseau.
   2. L'inventaire, passé sur les dix fichiers du kit, retrouve les pièges
      documentés dans les fiches, et ne modifie aucun fichier du kit.
-  3. Aucun fichier du produit ne contient de chemin vers le kit.
+  3. Aucun fichier du produit ne lit les fiches, le manifeste ni le README
+     du kit. Nommer le dossier du kit reste permis : c'est le corpus à
+     analyser, et le contrôle de la phase 0 doit compter ses fichiers.
 
 Ce qui n'est pas vérifié ici : la page web (aucun navigateur n'est piloté),
 et tout ce qui relève des phases 1 à 5.
@@ -255,14 +257,21 @@ def texte_sans_commentaires(fichier: Path) -> str:
 class TestAucunCodeDuProduitNeLitLeKit(unittest.TestCase):
     """Règle 1 : le produit analyse les classeurs, il ne lit pas les réponses.
 
-    On cherche des chemins dans le CODE, jamais dans la documentation : le
-    mode d'emploi de l'inventaire cite `kit-de-depart` en exemple, ce qui est
-    une phrase, pas une lecture. Un vrai lien vers le kit demanderait le chemin
-    dans une chaîne exécutée.
+    Ce qui est interdit, c'est de lire les réponses : le manifeste, les fiches,
+    le README. Le dossier du kit, lui, peut être nommé — c'est le corpus à
+    analyser, et le contrôle de la phase 0 doit compter ses dix fichiers.
+
+    On cherche dans le CODE, jamais dans la documentation : le mode d'emploi de
+    l'inventaire cite `kit-de-depart` en exemple, ce qui est une phrase, pas une
+    lecture.
     """
 
-    INTERDITS = ("kit-de-depart", "manifeste.json", "README.md", "fiches/", "fiches\\")
+    # Réponses du kit : interdites partout, y compris dans les outils.
+    INTERDITS = ("manifeste.json", "README.md", "fiches/", "fiches\\")
+    # Le produit lui-même n'a aucune raison de nommer le dossier du kit.
+    INTERDITS_PRODUIT = INTERDITS + ("kit-de-depart",)
     DOSSIERS_DU_PRODUIT = ("backend", "frontend/app", "scripts")
+    DOSSIERS_SANS_LE_KIT = ("backend/", "frontend/app/")
 
     def fichiers_du_produit(self) -> list[Path]:
         trouves: list[Path] = []
@@ -284,6 +293,12 @@ class TestAucunCodeDuProduitNeLitLeKit(unittest.TestCase):
         """Un balayage qui ne trouve aucun fichier ne prouve rien."""
         self.assertGreater(len(self.fichiers_du_produit()), 5)
 
+    def interdits_pour(self, fichier: Path) -> tuple[str, ...]:
+        relatif = fichier.relative_to(RACINE).as_posix()
+        if relatif.startswith(self.DOSSIERS_SANS_LE_KIT):
+            return self.INTERDITS_PRODUIT
+        return self.INTERDITS
+
     def test_aucune_reference_au_kit(self):
         coupables = []
         for fichier in self.fichiers_du_produit():
@@ -293,7 +308,7 @@ class TestAucunCodeDuProduitNeLitLeKit(unittest.TestCase):
                 textes = [texte_sans_commentaires(fichier)]
 
             for texte in textes:
-                for interdit in self.INTERDITS:
+                for interdit in self.interdits_pour(fichier):
                     if interdit in texte:
                         coupables.append(f"{fichier.relative_to(RACINE)} contient « {interdit} »")
 

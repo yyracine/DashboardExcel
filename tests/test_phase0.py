@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Tests de la phase 0 — tâche T0.7.
 
-Une seule commande, aucune dépendance en plus (bibliothèque standard) :
+Une seule commande, aucune dépendance ajoutée pour les tests : la suite
+utilise la bibliothèque standard, plus `openpyxl` que le produit exige déjà :
 
     .venv/Scripts/python -m unittest discover -s tests -v
 
@@ -36,6 +37,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 RACINE = Path(__file__).resolve().parents[1]
@@ -424,6 +426,110 @@ class TestLectureCsv(unittest.TestCase):
         # 1 et 3 virgules, en donnent 2 et 4. Le plus fréquent est donc 3.
         self.assertIn("3 champ(s) sur 2 des 4 ligne(s)", section)
         self.assertNotIn("(régulier)", section)
+
+
+class TestFormulesSansValeurCalculee(unittest.TestCase):
+    """Une formule sans valeur enregistrée n'est pas une cellule vide.
+
+    `openpyxl` en `data_only=True` ne rend que la valeur mise en cache par
+    Excel. Un classeur écrit par un script n'en a aucune : toutes ses formules
+    arrivaient comme des cellules vides, et le rapport affirmait « entièrement
+    vide » sur une colonne qui contient des formules. C'est exactement
+    l'affirmation fausse que la règle du projet interdit.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        from openpyxl import Workbook
+
+        cls.dossier_temporaire = tempfile.TemporaryDirectory()
+        base = Path(cls.dossier_temporaire.name)
+
+        classeur = Workbook()
+        feuille = classeur.active
+        feuille.title = "Ventes"
+        feuille.append(["Produit", "Quantite", "Prix", "Total"])
+        feuille.append(["Chaise", 3, 45, "=B2*C2"])
+        feuille.append(["Table", 1, 30, "=B3*C3"])
+        feuille.append(["Lampe", 2, 19, "=B4*C4"])
+        # Cette ligne ne contient qu'une formule : sans la distinction entre
+        # « vide » et « pas encore calculé », elle serait comptée comme une
+        # ligne vide et disparaîtrait des données retenues.
+        feuille.append([None, None, None, "=SUM(D2:D4)"])
+        chemin = base / "formules-sans-valeur.xlsx"
+        classeur.save(chemin)
+
+        # Excel enregistre, pour chaque formule, la valeur qu'il a calculée.
+        # openpyxl ne sait pas l'écrire : on l'injecte dans le XML pour
+        # vérifier qu'une formule DÉJÀ calculée n'est pas signalée. Sans cela,
+        # chaque classeur réel — donc chaque formule — serait en alerte.
+        with zipfile.ZipFile(chemin) as archive:
+            entrees = {nom: archive.read(nom) for nom in archive.namelist()}
+        feuille_xml = "xl/worksheets/sheet1.xml"
+        # openpyxl écrit `<f>B2*C2</f><v />` : la balise de valeur existe mais
+        # reste vide. On la remplit comme le ferait Excel après un calcul.
+        entrees[feuille_xml] = entrees[feuille_xml].replace(
+            b"<f>B2*C2</f><v />", b"<f>B2*C2</f><v>135</v>"
+        )
+        with zipfile.ZipFile(chemin, "w", zipfile.ZIP_DEFLATED) as archive:
+            for nom, contenu in entrees.items():
+                archive.writestr(nom, contenu)
+
+        sortie = base / "rapport.md"
+        cls.execution = subprocess.run(
+            [
+                sys.executable,
+                str(RACINE / "scripts" / "inventaire.py"),
+                "--dossier",
+                str(base),
+                "--sortie",
+                str(sortie),
+            ],
+            cwd=str(RACINE),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=dict(os.environ, PYTHONIOENCODING="utf-8"),
+            timeout=120,
+        )
+        cls.rapport = sortie.read_text(encoding="utf-8") if sortie.exists() else ""
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.dossier_temporaire.cleanup()
+
+    def section(self) -> str:
+        return section_du_rapport(self.rapport, "formules-sans-valeur.xlsx")
+
+    def test_le_classeur_est_lu_sans_erreur(self):
+        self.assertEqual(
+            self.execution.returncode,
+            0,
+            msg=f"Sortie d'erreur :\n{self.execution.stderr[-3000:]}",
+        )
+        self.assertIn("## formules-sans-valeur.xlsx", self.rapport)
+        self.assertNotIn("Lecture impossible", self.section())
+
+    def test_les_formules_sans_valeur_sont_signalees(self):
+        section = self.section()
+        # D2 a une valeur en cache : elle est connue, donc pas signalée.
+        # Restent D3, D4 (une formule par ligne) et D5 (la somme).
+        self.assertIn("3 cellule(s) de formule sans valeur calculée", section)
+        self.assertIn("D3", section)
+        self.assertIn("recalculer", section)
+        self.assertNotIn("D2", section)
+
+    def test_la_colonne_n_est_pas_annoncee_vide(self):
+        section = self.section()
+        self.assertNotIn("entièrement vide", section)
+        # La complétude ne porte que sur les valeurs connues : D2 est calculée,
+        # les trois autres non. Sans cela, la colonne sortirait à 25 % de
+        # remplissage, comme si trois cellules étaient réellement vides.
+        self.assertIn("100 % (1/1 connues)", section)
+
+    def test_la_ligne_de_formule_n_est_pas_comptee_comme_vide(self):
+        self.assertNotIn("1 vide(s)", self.section())
 
 
 if __name__ == "__main__":

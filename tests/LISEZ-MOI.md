@@ -17,6 +17,8 @@ rien, n'ouvre aucun port et ne se connecte à rien.
 | `TestPointDeControle` | `/health` répond 200 et renvoie exactement les trois champs attendus, sans divulguer de chemin de la machine. |
 | `TestInventaireSurLeKit` | Passé sur les dix fichiers du kit, l'inventaire retrouve les cinq pièges documentés (`01` en-tête ligne 6 et ligne TOTAL, `02` quatre régions sur douze cellules, `06` trois sous-totaux et en-tête répété, `07` feuille masquée, `10` 49 999 lignes) et ne modifie aucun fichier du kit (empreintes comparées avant et après). |
 | `TestAucunCodeDuProduitNeLitLeKit` | Aucun fichier de `backend/`, `frontend/app/` ou `scripts/` ne lit les fiches, le manifeste ni le `README.md` du kit ; `backend/` et `frontend/app/` ne nomment pas même le dossier du kit. |
+| `TestLectureCsv` | Séparateur et encodage CSV mesurés et écrits avec leur raison, séparateurs entre guillemets non comptés, et lignes de largeurs différentes jamais annoncées « régulières ». |
+| `TestFormulesSansValeurCalculee` | Sur un classeur fabriqué : une formule sans valeur enregistrée est signalée avec ses coordonnées, la colonne n'est pas annoncée vide, une formule déjà calculée n'est pas signalée, et la complétude ne porte que sur les valeurs connues. |
 
 ## Ce qu'elle ne vérifie pas
 

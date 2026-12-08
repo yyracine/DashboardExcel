@@ -9,6 +9,10 @@ Il ne lit ni les fiches, ni le manifeste, ni le README du kit : tout ce qu'il
 affirme vient de l'analyse des classeurs eux-mêmes. Un fichier inconnu est
 traité exactement comme un fichier connu.
 
+Les formules sont lues par la valeur qu'Excel a calculée et enregistrée. Une
+formule sans valeur enregistrée n'est jamais comptée comme une cellule vide :
+elle est signalée avec ses coordonnées.
+
 Usage :
     python scripts/inventaire.py
     python scripts/inventaire.py --dossier corpus/phase-0/kit-de-depart
@@ -82,6 +86,7 @@ TYPES_LISIBLES = {
     "texte": "texte",
     "mixte": "mixte",
     "autre": "autre",
+    "non calculee": "non calculée",
 }
 
 
@@ -396,7 +401,12 @@ def detecter_entete(
 # Classement des lignes : vides, totaux, en-têtes répétés, données retenues
 # --------------------------------------------------------------------------
 
-def classer_lignes(rows: Sequence[Sequence[Any]], entete: dict | None) -> dict:
+def classer_lignes(
+    rows: Sequence[Sequence[Any]],
+    entete: dict | None,
+    formules: set[tuple[int, int]] | None = None,
+) -> dict:
+    formules = formules or set()
     fin_entete = entete["niveaux"][-1] if entete else 0
     reference = (
         tuple(normaliser(v) for v in rows[entete["ligne"] - 1]) if entete else None
@@ -414,7 +424,11 @@ def classer_lignes(rows: Sequence[Sequence[Any]], entete: dict | None) -> dict:
         ligne = rows[i]
         numero = i + 1
         cellules = [v for v in ligne if not est_vide(v)]
-        if not cellules:
+        # Une formule sans valeur calculée n'est pas une cellule vide : sans
+        # cette distinction, la ligne disparaîtrait dans « lignes vides » et
+        # ses formules ne seraient jamais signalées.
+        a_une_formule = any((numero, j + 1) in formules for j in range(len(ligne)))
+        if not cellules and not a_une_formule:
             vides.append(numero)
             continue
         if reference is not None and tuple(normaliser(v) for v in ligne) == reference:
@@ -501,24 +515,49 @@ def profiler_colonnes(
     entete: dict | None,
     retenues: Sequence[int],
     nb_colonnes: int,
+    formules: set[tuple[int, int]] | None = None,
 ) -> list[dict]:
+    formules = formules or set()
     colonnes: list[dict] = []
 
     for j in range(nb_colonnes):
         valeurs = [(i, rows[i - 1][j]) for i in retenues if j < len(rows[i - 1])]
         remplies = [(i, v) for i, v in valeurs if not est_vide(v)]
+        # Cellules qui contiennent une formule ET dont Excel n'a enregistré
+        # aucune valeur : leur contenu est inconnu, pas vide. Une formule dont
+        # la valeur est en cache est parfaitement connue, elle n'est pas
+        # signalée : sinon chaque classeur normal serait couvert d'alertes.
+        non_calculees = [
+            i
+            for i in retenues
+            if (i, j + 1) in formules and est_vide(rows[i - 1][j])
+        ]
         colonne = {
             "lettre": get_column_letter(j + 1),
             "intitule": intitule_colonne(rows, entete, j),
             "nb_valeurs": len(valeurs),
             "remplies": len(remplies),
+            "non_calculees": len(non_calculees),
+            "exemples_non_calculees": [
+                f"{get_column_letter(j + 1)}{i}" for i in non_calculees[:3]
+            ],
+            # Complétude : seulement sur les cellules dont la valeur est connue.
+            "connues": len(valeurs) - len(non_calculees),
             "distinctes": len({normaliser(v) for _, v in remplies}),
             "type": "vide",
             "alertes": [],
         }
 
         if not remplies:
-            colonne["alertes"].append("entièrement vide")
+            if non_calculees:
+                colonne["type"] = "non calculee"
+                colonne["alertes"].append(
+                    f"{len(non_calculees)} cellule(s) de formule sans valeur calculée "
+                    f"({', '.join(colonne['exemples_non_calculees'])}) : aucune valeur "
+                    "n'est disponible, la colonne n'est pas vide pour autant"
+                )
+            else:
+                colonne["alertes"].append("entièrement vide")
             colonnes.append(colonne)
             continue
 
@@ -544,6 +583,13 @@ def profiler_colonnes(
         non_dates = [(i, v) for i, v in textes if i not in lignes_dates]
         ambiguës = [(i, v) for i, v, (d, ambigu) in dates_texte if ambigu]
         series = [(i, v) for i, v in numeriques if isinstance(v, int) and 20000 <= v <= 80000]
+
+        if non_calculees:
+            colonne["alertes"].append(
+                f"{len(non_calculees)} cellule(s) de formule sans valeur calculée "
+                f"({', '.join(colonne['exemples_non_calculees'])}) : exclue(s) de la "
+                "complétude, qui ne porte que sur les valeurs connues"
+            )
 
         if colonne["type"] == "mixte":
             detail = ", ".join(
@@ -619,10 +665,16 @@ def profiler_colonnes(
             )
 
         # Colonnes quasi vides et intitulés absents
-        if colonne["nb_valeurs"] and colonne["remplies"] / colonne["nb_valeurs"] < 0.05:
+        if colonne["non_calculees"]:
+            denominateur = colonne["connues"]
+            nom_denominateur = "valeurs connues"
+        else:
+            denominateur = colonne["nb_valeurs"]
+            nom_denominateur = "valeurs"
+        if denominateur and colonne["remplies"] / denominateur < 0.05:
             colonne["alertes"].append(
-                f"quasi vide : {colonne['remplies']}/{colonne['nb_valeurs']} valeurs "
-                f"({colonne['remplies'] / colonne['nb_valeurs'] * 100:.0f} %)"
+                f"quasi vide : {colonne['remplies']}/{denominateur} {nom_denominateur} "
+                f"({colonne['remplies'] / denominateur * 100:.0f} %)"
             )
         if not colonne["intitule"]:
             colonne["alertes"].append("aucun intitulé en en-tête")
@@ -667,6 +719,7 @@ def analyser_lignes(
     plages: Sequence[Any],
     nb_colonnes: int,
     nb_lignes: int | None = None,
+    formules: set[tuple[int, int]] | None = None,
 ) -> dict:
     """Analyse commune aux classeurs et aux CSV.
 
@@ -676,17 +729,32 @@ def analyser_lignes(
     fusions vide, ce qui est exact, pas une correction.
     """
     nb_colonnes = max(nb_colonnes, 1)
+    formules = formules or set()
     rows = [
         list(ligne)[:nb_colonnes] + [None] * max(0, nb_colonnes - len(ligne))
         for ligne in rows
     ]
 
-    vide = all(est_vide(v) for ligne in rows for v in ligne)
+    # Une feuille remplie uniquement de formules non calculées n'est pas vide.
+    vide = not formules and all(
+        est_vide(v) for ligne in rows for v in ligne
+    )
     entete = None if vide else detecter_entete(rows, _lignes_avec_fusion_horizontale(plages))
-    classement = classer_lignes(rows, entete)
+    classement = classer_lignes(rows, entete, formules)
     fusions = analyser_fusions(rows, plages, classement["fin_entete"])
     colonnes = (
-        [] if vide else profiler_colonnes(rows, entete, classement["retenues"], nb_colonnes)
+        []
+        if vide
+        else profiler_colonnes(
+            rows, entete, classement["retenues"], nb_colonnes, formules
+        )
+    )
+    formules_zone = sorted(
+        (r, c)
+        for (r, c) in formules
+        if classement["fin_entete"] < r <= len(rows)
+        and 1 <= c <= nb_colonnes
+        and est_vide(rows[r - 1][c - 1])
     )
 
     return {
@@ -700,10 +768,15 @@ def analyser_lignes(
         "classement": classement,
         "fusions": fusions,
         "colonnes": colonnes,
+        "formules_sans_valeur": {
+            "total": len(formules_zone),
+            "exemples": [f"{get_column_letter(c)}{r}" for r, c in formules_zone[:8]],
+            "colonnes": sorted({get_column_letter(c) for _, c in formules_zone}),
+        },
     }
 
 
-def analyser_feuille(ws) -> dict:
+def analyser_feuille(ws, formules: set[tuple[int, int]] | None = None) -> dict:
     nb_colonnes = max(ws.max_column or 0, 1)
     rows = [list(ligne)[:nb_colonnes] for ligne in ws.iter_rows(values_only=True)]
     return analyser_lignes(
@@ -714,6 +787,7 @@ def analyser_feuille(ws) -> dict:
         plages=list(ws.merged_cells.ranges),
         nb_colonnes=nb_colonnes,
         nb_lignes=ws.max_row or 0,
+        formules=formules,
     )
 
 
@@ -866,6 +940,31 @@ def analyser_csv(chemin: Path) -> tuple[list[dict], list[str]]:
     return [feuille], notes
 
 
+def _positions_formules(chemin: Path) -> dict[str, set[tuple[int, int]]]:
+    """Coordinate des cellules de formule, feuille par feuille.
+
+    `data_only=True` ne rend que la valeur mise en cache par Excel : quand elle
+    manque, la cellule est indiscernable d'une cellule vide. Cette seconde
+    lecture, sans `data_only`, dit où sont les formules pour que le rapport les
+    nomme au lieu de les compter comme vides.
+    """
+    positions: dict[str, set[tuple[int, int]]] = {}
+    classeur = openpyxl.load_workbook(chemin, data_only=False)
+    try:
+        for feuille in classeur.worksheets:
+            trouvees: set[tuple[int, int]] = set()
+            for ligne in feuille.iter_rows():
+                for cellule in ligne:
+                    if cellule.data_type == "f" or (
+                        isinstance(cellule.value, str) and cellule.value.startswith("=")
+                    ):
+                        trouvees.add((cellule.row, cellule.column))
+            positions[feuille.title] = trouvees
+    finally:
+        classeur.close()
+    return positions
+
+
 def analyser_fichier(chemin: Path, racine: Path) -> dict:
     resultat = {
         "chemin": chemin,
@@ -882,9 +981,12 @@ def analyser_fichier(chemin: Path, racine: Path) -> dict:
         if resultat["csv"]:
             resultat["feuilles"], resultat["lecture"] = analyser_csv(chemin)
         else:
+            formules = _positions_formules(chemin)
             wb = openpyxl.load_workbook(chemin, data_only=True)
             try:
-                resultat["feuilles"] = [analyser_feuille(ws) for ws in wb.worksheets]
+                resultat["feuilles"] = [
+                    analyser_feuille(ws, formules.get(ws.title)) for ws in wb.worksheets
+                ]
             finally:
                 wb.close()
     except Exception as exc:  # l'erreur est affichée, jamais avalée
@@ -924,6 +1026,18 @@ def alertes_feuille(feuille: dict) -> list[str]:
 
     if feuille["vide"]:
         return ["feuille entièrement vide"]
+
+    # Le plus grave d'abord : des valeurs manquent sans que rien ne soit vide.
+    sans_valeur = feuille.get("formules_sans_valeur") or {}
+    if sans_valeur.get("total"):
+        colonnes = ", ".join(sans_valeur["colonnes"][:10])
+        exemples = ", ".join(sans_valeur["exemples"][:5])
+        alertes.append(
+            f"{sans_valeur['total']} cellule(s) de formule sans valeur calculée "
+            f"(colonne(s) {colonnes} ; ex. {exemples}) : aucune valeur n'est "
+            "disponible, elles ne sont ni remplies ni vides — ouvrir le classeur "
+            "dans Excel et le recalculer"
+        )
 
     if entete is None:
         alertes.append("aucun en-tête détecté : le tableau n'est pas reconnu")
@@ -1022,6 +1136,12 @@ def rapport_markdown(fichiers: list[dict], racine: Path) -> str:
         "pas des certitudes."
     )
     ajouter("")
+    ajouter(
+        "Les formules sont lues par la valeur qu'Excel a calculée et enregistrée. "
+        "Une formule sans valeur enregistrée est signalée avec ses coordonnées : "
+        "elle n'est jamais comptée comme une cellule vide."
+    )
+    ajouter("")
     ajouter("## Vue d'ensemble")
     ajouter("")
     ajouter("| Fichier | Feuilles | Masquées | Lignes retenues | Alertes |")
@@ -1086,10 +1206,19 @@ def rapport_markdown(fichiers: list[dict], racine: Path) -> str:
                 ajouter("| Col | Intitulé | Type | Complétude | Distinctes | Alertes |")
                 ajouter("|---|---|---|---|---|---|")
                 for colonne in feuille["colonnes"]:
-                    completude = (
-                        f"{colonne['remplies'] / colonne['nb_valeurs'] * 100:.0f} %"
-                        if colonne["nb_valeurs"] else "—"
-                    )
+                    if colonne["non_calculees"]:
+                        # Le dénominateur ne compte que les valeurs connues :
+                        # une formule non calculée ne peut ni remplir ni vider.
+                        completude = (
+                            f"{colonne['remplies'] / colonne['connues'] * 100:.0f} % "
+                            f"({colonne['remplies']}/{colonne['connues']} connues)"
+                            if colonne["connues"] else "—"
+                        )
+                    else:
+                        completude = (
+                            f"{colonne['remplies'] / colonne['nb_valeurs'] * 100:.0f} %"
+                            if colonne["nb_valeurs"] else "—"
+                        )
                     alertes = " ; ".join(colonne["alertes"]) or "—"
                     ajouter(
                         f"| {colonne['lettre']} | {ligne_tableau(colonne['intitule']) or '—'} | "

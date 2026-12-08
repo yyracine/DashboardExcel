@@ -187,3 +187,21 @@ Le `README.md` du kit annonce « 8 valeurs de région » pour le fichier `02` ; 
 **Raison** : le kit est une référence stable et reproductible, pas une documentation à maintenir. Sa valeur vient de ce qu'il ne bouge pas ; corriger une phrase pour un lecteur hypothétique coûterait sa fiabilité pour tous les autres usages (tests, comparaison, régénération).
 
 **Conséquence** : qui lit ce `README.md` sans lire ce journal lira une erreur. C'est le prix, et il est écrit ici. Si le kit est un jour régénéré volontairement, la correction du générateur devient possible en une passe — mais ce n'est pas la phase 0.
+
+## 19. Une formule sans valeur calculée n'est pas une cellule vide
+
+`openpyxl` en `data_only=True` ne rend que la valeur qu'Excel a calculée et enregistrée. Un classeur écrit par un script, ou jamais recalculé, n'en a aucune : ses formules arrivaient comme des cellules vides, et l'inventaire pouvait annoncer « colonne entièrement vide » sur du contenu réel.
+
+**Options**
+
+| Option | Conséquence |
+|---|---|
+| Compter ces cellules comme vides (comportement d'avant) | Simple, mais faux : le rapport affirme l'absence d'un contenu qu'il n'a pas pu lire. |
+| Les compter comme remplies | Faux dans l'autre sens : aucune valeur n'existe, la complétude et les types seraient inventés. |
+| Les exclure des deux et les signaler | Le rapport nomme les cellules, la complétude ne porte que sur les valeurs connues, et le doute est visible. |
+
+**Décision** : troisième option. Une formule dont Excel a enregistré la valeur reste une valeur normale et n'est jamais signalée — sinon chaque classeur réel serait couvert d'alertes. Une formule **sans** valeur est signalée avec ses coordonnées ; elle n'entre ni dans les cellules remplies ni dans le dénominateur de la complétude, et une ligne qui ne contient qu'une telle formule n'est pas classée « ligne vide » (sans quoi elle disparaîtrait des données retenues).
+
+**Conséquence assumée** : quand des formules manquent, le dénominateur de la complétude n'est plus le nombre de lignes retenues. Le rapport l'écrit alors en clair (« 100 % (1/1 connues) »), pour que le chiffre reste vérifiable.
+
+**Coût** : une seconde lecture du classeur, sans `data_only`, pour connaître les positions des formules. Elle double la lecture du fichier ; la suite de tests passe d'environ 20 s à 21 s sur les dix fichiers du kit.

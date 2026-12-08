@@ -28,10 +28,12 @@ EXTENSIONS_NON_LUES = {
     ".xls": "openpyxl ne lit pas le format 97-2003",
 }
 
-# Le message de démarrage demande 15 fichiers au total, dont au moins 5 réels
-# en plus des dix du kit.
+# Décision 16 : deux seuils, deux buts. Cinq fichiers réels clôturent la
+# phase 0 (quinze au total avec les dix du kit) ; la détection de la phase 1,
+# elle, ne pourra pas être jugée sur cinq fichiers. Seul le premier bloque ici.
 MINIMUM_REELS = 5
 MINIMUM_TOTAL = 15
+MINIMUM_REELS_PHASE_1 = 15
 MINIMUM_VERITES = 3
 
 COMMANDE_TEST = ".venv/Scripts/python -m unittest discover -s tests -v"
@@ -129,6 +131,16 @@ def main() -> int:
             f"Il manque {MINIMUM_REELS - len(fichiers_reels)} fichier(s) réel(s) "
             f"pour atteindre le minimum de {MINIMUM_REELS}."
         )
+
+    # Décision 16 : ce second seuil appartient à la phase 1 ; il informe ici,
+    # il n'ajoute aucun blocage à la phase 0.
+    seuil_phase1 = len(fichiers_reels) >= MINIMUM_REELS_PHASE_1
+    print(
+        f"        · phase 1 (décision 16) : {len(fichiers_reels)}/{MINIMUM_REELS_PHASE_1} "
+        "fichier(s) réel(s), "
+        + ("seuil de la détection atteint" if seuil_phase1 else "trop peu pour juger la détection")
+        + " — indicatif, ne bloque pas la phase 0."
+    )
 
     for fichier in fichiers_reels:
         for extension, raison in EXTENSIONS_NON_LUES.items():

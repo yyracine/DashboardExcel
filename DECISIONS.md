@@ -274,3 +274,17 @@ Les 36 tests ne tournaient que sur une machine Windows, avec un Python 3.15 loca
 - `timeout-minutes: 10` : la suite dure environ 26 s ; au-delà de dix minutes, c'est un blocage, pas une lenteur.
 
 **Limites assumées** : la CI ne construit pas le frontend Next (aucun test ne le couvre), ne lit pas les `.xls` (format non supporté), et ne remplace pas un passage sur Windows — les chemins, encodages et fins de ligne Windows restent vérifiés localement. Aucun `gh` n'étant installé sur la machine, le premier résultat devra être lu dans l'onglet Actions du dépôt.
+
+## 24. Aucune ligne de code de la phase 1 avant la clôture de la phase 0
+
+Au 2026-12-08, `scripts/etat_phase0.py` sort en code 1 avec trois blocages : aucun fichier réel déposé (0 sur 5), les trois gabarits de vérité terrain encore vides, aucune vérité terrain portant sur un fichier réel.
+
+**Décision** : on n'écrit pas la phase 1 tant que ces trois blocages tiennent. T1.1 (détection de zone et de ligne d'en-tête) sera mesurée contre la vérité terrain, pas réglée à l'intuition ; T1.2 et T1.3, qui n'en dépendent pas, attendent aussi, pour ne pas figer un profil de colonne ni un schéma de contrat avant d'avoir vu de vrais classeurs.
+
+**Raisons**
+
+- La règle « l'application n'invente rien » s'applique aussi au développement : un seuil de détection choisi sans référence humaine est une invention, même s'il passe les tests qu'on a écrits pour lui.
+- Les gabarits de vérité terrain doivent être remplis à la main, avant de lire la fiche du piège. Les remplir depuis la sortie de l'inventaire rendrait la mesure circulaire, donc sans valeur.
+- Un profil de colonne conçu sans fichier réel risque de ne pas couvrir les cas qui existent vraiment (nombres en texte, unités collées, colonnes vides au milieu).
+
+**Conséquence** : la reprise se fait par `python scripts/etat_phase0.py` (doit sortir en code 0), puis T1.1 mesurée sur au moins une vérité terrain de fichier réel.

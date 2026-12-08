@@ -756,6 +756,24 @@ def detecter_encodage(brut: bytes) -> tuple[str, str]:
     )
 
 
+def _compter_hors_guillemets(ligne: str, separateur: str) -> int:
+    """Compte un séparateur en ignorant ce qui est protégé par des guillemets.
+
+    `"Chaise;bois",3` contient un point-virgule, mais ce n'est pas un
+    séparateur : le compter ferait choisir le mauvais délimiteur. Les
+    guillemets doublés d'un échappement CSV (`""`) se neutralisent deux à
+    deux, l'état revient donc au bon endroit.
+    """
+    compte = 0
+    entre_guillemets = False
+    for caractere in ligne:
+        if caractere == '"':
+            entre_guillemets = not entre_guillemets
+        elif caractere == separateur and not entre_guillemets:
+            compte += 1
+    return compte
+
+
 def detecter_separateur(lignes: Sequence[str]) -> tuple[str | None, str]:
     """Choisit un séparateur en mesurant, et rend la mesure avec son choix."""
     echantillon = [ligne for ligne in lignes if ligne.strip()][:LIGNES_ECHANTILLON]
@@ -764,7 +782,7 @@ def detecter_separateur(lignes: Sequence[str]) -> tuple[str | None, str]:
 
     mesures: dict[str, tuple[float, int, int, int]] = {}
     for candidat in SEPARATEURS_CANDIDATS:
-        comptes = [ligne.count(candidat) for ligne in echantillon]
+        comptes = [_compter_hors_guillemets(ligne, candidat) for ligne in echantillon]
         presents = [compte for compte in comptes if compte > 0]
         if not presents:
             continue
@@ -781,7 +799,9 @@ def detecter_separateur(lignes: Sequence[str]) -> tuple[str | None, str]:
         )
 
     candidat, (_, occurrence, presents, total) = max(mesures.items(), key=lambda x: x[1][0])
-    certitude = "irrégulier, à vérifier" if presents < total or occurrence < 1 else "régulier"
+    # `occurrence` vaut toujours au moins 1 (il vient des comptes non nuls) :
+    # seule la présence sur toutes les lignes fait la régularité.
+    certitude = "régulier" if presents == total else "irrégulier, à vérifier"
     return (
         candidat,
         f"« {candidat} » retenu car présent sur {presents} ligne(s) sur {total}, "

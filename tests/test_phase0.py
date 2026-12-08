@@ -342,6 +342,11 @@ class TestLectureCsv(unittest.TestCase):
         )
         # Purement ASCII : l'encodage n'est pas décisif, le rapport doit le dire.
         (base / "c-ascii.csv").write_bytes(b"Nom,Quantite\nChaise,3\nTable,1\n")
+        # Virgule réelle, mais des points-virgules à l'intérieur des guillemets :
+        # un comptage naïf les prendrait pour des séparateurs.
+        (base / "d-guillemets.csv").write_bytes(
+            'Produit,Note\n"Chaise;bois",3\n"Table;verre",1\n'.encode("utf-8")
+        )
 
         sortie = base / "rapport.md"
         cls.execution = subprocess.run(
@@ -395,6 +400,11 @@ class TestLectureCsv(unittest.TestCase):
 
     def test_les_types_sont_annonces_comme_deduits(self):
         self.assertIn("aucun type déclaré", self.section("a-utf8-virgule.csv"))
+
+    def test_separateur_entre_guillemets_n_est_pas_compte(self):
+        section = self.section("d-guillemets.csv")
+        self.assertIn("séparateur « , »", section)
+        self.assertIn("2 champ(s) par ligne", section)
 
 
 if __name__ == "__main__":

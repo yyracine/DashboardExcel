@@ -56,6 +56,54 @@ fichiers réels. Dès que vous en avez déposé un, je crée son gabarit.
 
 - `ligne_entete` : le numéro de la ligne d'intitulés, tel qu'Excel l'affiche.
 
+### Des colonnes de B à G
+
+Six colonnes se lisent B, C, D, E, F, G : cela fait six objets, une lettre par
+objet, dans cet ordre. Jamais de plage `"B-G"`. Le squelette ci-dessous donne
+la forme, pas un contenu : les `…` sont à remplacer, et il ne dit rien d'aucun
+des trois classeurs.
+
+```json
+"colonnes": [
+  { "lettre": "B", "intitule": "…", "type": "texte", "utiliser": "oui" },
+  { "lettre": "C", "intitule": "…", "type": "texte", "utiliser": "oui" },
+  { "lettre": "D", "intitule": "…", "type": "texte", "utiliser": "oui" },
+  { "lettre": "E", "intitule": "…", "type": "texte", "utiliser": "oui" },
+  { "lettre": "F", "intitule": "…", "type": "texte", "utiliser": "non" },
+  { "lettre": "G", "intitule": "…", "type": "texte", "utiliser": "à demander" }
+]
+```
+
+Une colonne vide au milieu garde son entrée, avec `"utiliser": "non"` et la
+raison dans `commentaires` : sauter la lettre décalerait la lecture des
+colonnes suivantes. Les `type` de l'exemple sont volontairement neutres,
+remplacez-les par le type que vous lisez.
+
+### Plusieurs remarques dans `commentaires`
+
+`commentaires` est un seul champ texte, pas une liste : les remarques se
+suivent dans la même chaîne, séparées par ` ; ` ou par `\n`. Le `\n` s'écrit
+barre oblique puis `n`, **à l'intérieur** des guillemets ; un vrai retour à la
+ligne tapé au clavier rend le JSON invalide et le contrôle affichera
+`illisible`.
+
+```json
+"commentaires": "1. En-tête sur deux lignes.\n2. Colonne vide au milieu, sans intitulé.\n3. Écart avec la fiche : le titre lu n'est pas à l'endroit annoncé."
+```
+
+Plusieurs **lignes à exclure**, elles, forment une vraie liste, une entrée par
+ligne :
+
+```json
+"lignes_a_exclure": [
+  { "ligne": 12, "raison": "Sous-total d'une section" },
+  { "ligne": 25, "raison": "TOTAL qui referme le tableau" }
+]
+```
+
+Les numéros de ligne de cet exemple (12, 25) sont inventés comme le reste :
+ils ne désignent aucune ligne d'aucun des trois classeurs.
+
 L'`_exemple.json` montre un gabarit entièrement rempli. Il porte sur un
 classeur imaginaire : il ne donne la réponse d'aucun des trois fichiers.
 

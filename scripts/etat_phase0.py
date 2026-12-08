@@ -220,8 +220,8 @@ def main() -> int:
         if actions:
             print()
             print("Prochaines actions :")
-            for action in actions:
-                print(f"  1. {action}" if action is actions[0] else f"     {action}")
+            for numero, action in enumerate(actions, start=1):
+                print(f"  {numero}. {action}")
         return 1
 
     print("Phase 0 close : tout ce que ce contrôle sait vérifier est rempli.")

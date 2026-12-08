@@ -288,3 +288,18 @@ Au 2026-12-08, `scripts/etat_phase0.py` sort en code 1 avec trois blocages : auc
 - Un profil de colonne conçu sans fichier réel risque de ne pas couvrir les cas qui existent vraiment (nombres en texte, unités collées, colonnes vides au milieu).
 
 **Conséquence** : la reprise se fait par `python scripts/etat_phase0.py` (doit sortir en code 0), puis T1.1 mesurée sur au moins une vérité terrain de fichier réel.
+
+## 25. Un fichier de verrou d'Excel n'est pas un classeur
+
+Excel crée `~$nom.xlsx` à côté de chaque classeur ouvert. Ce fichier porte l'extension d'un classeur, mais Windows le refuse à la lecture tant qu'Excel le tient : la suite de tests tombait en `PermissionError`, l'inventaire l'aurait pris pour un fichier de données, et le contrôle d'état annonçait « kit : 11 classeur(s) sur 10 ».
+
+**Décision** : tout fichier dont le nom commence par `~$` est ignoré par la découverte des fichiers de `scripts/inventaire.py`, par `scripts/etat_phase0.py` et par la comparaison d'empreintes du kit dans `tests/test_phase0.py`. Il n'est ni analysé ni signalé : ce n'est pas une donnée, c'est un détail d'affichage d'Excel.
+
+**Raisons**
+
+- Sa lecture échoue par construction : le traiter comme une donnée rendrait la suite dépendante d'Excel ouvert ou fermé.
+- Le signaler comme « fichier ignoré » serait du bruit : l'utilisateur n'a rien déposé, il a seulement ouvert un classeur.
+
+**Limite assumée** : un vrai fichier de données nommé `~$…` serait ignoré. Le motif appartient à Excel et ce cas ne s'est pas présenté ; s'il arrive, l'ignorance sera visible dans le compte des fichiers.
+
+**Test** : `TestVerrouExcelIgnore` fabrique un classeur et un faux verrou `~$ouvert.xlsx` dans un dossier temporaire ; l'inventaire sort en code 0 sans nommer le verrou, et les empreintes ne le contiennent pas.

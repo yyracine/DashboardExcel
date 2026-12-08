@@ -57,6 +57,17 @@ EXTENSIONS_NON_LUES = {
     ".xls": "format 97-2003 : openpyxl ne le lit pas (dépendance à décider en phase 1)",
 }
 
+
+def est_verrou_excel(chemin: Path) -> bool:
+    """Vrai pour le fichier de verrou qu'Excel pose à côté d'un classeur ouvert.
+
+    `~$budget.xlsx` porte l'extension d'un classeur mais n'en est pas un :
+    Excel le verrouille tant qu'il est ouvert, et il ne contient aucune donnée.
+    L'analyser ferait échouer la lecture et gonflerait le corpus d'un faux
+    fichier. Le nommer dans le rapport serait du bruit, pas une alerte.
+    """
+    return chemin.name.startswith("~$")
+
 # Lecture du CSV : rien n'est choisi en silence. Chaque hypothèse est écrite
 # dans le rapport avec sa raison, et son incertitude quand il y en a une.
 SEPARATEURS_CANDIDATS = (";", ",", "\t", "|")
@@ -1434,7 +1445,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"Dossier absent, ignoré : {dossier}")
             continue
         for chemin in sorted(dossier.iterdir()):
-            if not chemin.is_file():
+            if not chemin.is_file() or est_verrou_excel(chemin):
                 continue
             suffixe = chemin.suffix.lower()
             if suffixe in EXTENSIONS_LUES:
@@ -1452,8 +1463,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     for dossier in dossiers:
         if dossier.is_dir():
             nb = sum(
-                1 for c in dossier.iterdir()
-                if c.is_file() and c.suffix.lower() in EXTENSIONS_LUES
+                1
+                for c in dossier.iterdir()
+                if c.is_file()
+                and not est_verrou_excel(c)
+                and c.suffix.lower() in EXTENSIONS_LUES
             )
             print(f"  dossier : {dossier} ({nb} fichier(s) analysable(s))")
     resume_terminal(fichiers)

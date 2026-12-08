@@ -39,11 +39,23 @@ MINIMUM_VERITES = 3
 COMMANDE_TEST = ".venv/Scripts/python -m unittest discover -s tests -v"
 
 
+def est_verrou_excel(chemin: Path) -> bool:
+    """Vrai pour le fichier de verrou d'un classeur ouvert dans Excel.
+
+    `~$budget.xlsx` n'est pas un classeur : Windows le refuse à la lecture et
+    il ne contient rien. Le compter ferait croire à un fichier de plus, voire
+    à un kit modifié.
+    """
+    return chemin.name.startswith("~$")
+
+
 def classeurs(dossier: Path) -> list[Path]:
     if not dossier.exists():
         return []
     return sorted(
-        f for f in dossier.rglob("*") if f.is_file() and f.suffix.lower() in EXTENSIONS_LUES
+        f
+        for f in dossier.rglob("*")
+        if f.is_file() and not est_verrou_excel(f) and f.suffix.lower() in EXTENSIONS_LUES
     )
 
 
@@ -54,7 +66,10 @@ def autres_fichiers(dossier: Path) -> list[Path]:
     return sorted(
         f
         for f in dossier.rglob("*")
-        if f.is_file() and f.suffix.lower() not in connus and f.name != "LISEZ-MOI.md"
+        if f.is_file()
+        and not est_verrou_excel(f)
+        and f.suffix.lower() not in connus
+        and f.name != "LISEZ-MOI.md"
         and not f.name.startswith(".")
     )
 

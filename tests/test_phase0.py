@@ -121,9 +121,16 @@ class TestPointDeControle(unittest.TestCase):
 # --------------------------------------------------------------------------
 
 def empreintes(dossier: Path) -> dict[str, str]:
+    """Empreintes des fichiers du dossier, verrous d'Excel exclus.
+
+    Un classeur laissé ouvert dans Excel fait apparaître à côté de lui un
+    fichier `~$…xlsx` que Windows interdit de lire. Ce n'est pas un fichier du
+    kit : le compter ferait échouer la comparaison pour une raison qui ne dit
+    rien du corpus.
+    """
     resultat = {}
     for fichier in sorted(dossier.rglob("*")):
-        if fichier.is_file():
+        if fichier.is_file() and not fichier.name.startswith("~$"):
             resultat[str(fichier.relative_to(dossier))] = hashlib.sha256(
                 fichier.read_bytes()
             ).hexdigest()
@@ -811,6 +818,71 @@ class TestLignesEtColonnesMasquees(unittest.TestCase):
 
     def test_la_synthese_ne_confond_pas_feuille_et_contenu(self):
         self.assertIn("| 2 | 1 | — |", self.synthese("feuille-cachee.xlsx"))
+
+
+class TestVerrouExcelIgnore(unittest.TestCase):
+    """Un classeur ouvert dans Excel ne doit pas faire tomber la suite.
+
+    Excel pose à côté du classeur un fichier de verrou `~$…xlsx`, que Windows
+    refuse de lire tant qu'Excel le tient. Ce n'est pas un classeur : ni
+    l'inventaire ni la comparaison d'empreintes ne doivent le traiter comme tel.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        from openpyxl import Workbook
+
+        cls.dossier_temporaire = tempfile.TemporaryDirectory()
+        base = Path(cls.dossier_temporaire.name)
+
+        classeur = Workbook()
+        feuille = classeur.active
+        feuille.title = "Ventes"
+        feuille.append(["Produit", "Quantite"])
+        feuille.append(["Chaise", 3])
+        classeur.save(base / "ouvert.xlsx")
+
+        # Même nom et même extension qu'un classeur, contenu d'un verrou :
+        # ce n'est pas un zip, la lecture échouerait si on l'analysait.
+        (base / "~$ouvert.xlsx").write_bytes(b"verrou Excel, pas un classeur")
+
+        cls.base = base
+        sortie = base / "rapport.md"
+        cls.execution = subprocess.run(
+            [
+                sys.executable,
+                str(RACINE / "scripts" / "inventaire.py"),
+                "--dossier",
+                str(base),
+                "--sortie",
+                str(sortie),
+            ],
+            cwd=str(RACINE),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=dict(os.environ, PYTHONIOENCODING="utf-8"),
+            timeout=120,
+        )
+        cls.rapport = sortie.read_text(encoding="utf-8") if sortie.exists() else ""
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.dossier_temporaire.cleanup()
+
+    def test_l_inventaire_ne_prend_pas_le_verrou_pour_un_classeur(self):
+        self.assertEqual(
+            self.execution.returncode,
+            0,
+            msg=f"Sortie d'erreur :\n{self.execution.stderr[-3000:]}",
+        )
+        self.assertNotIn("~$", self.rapport)
+
+    def test_les_empreintes_ignorent_le_verrou(self):
+        resultat = empreintes(self.base)
+        self.assertIn("ouvert.xlsx", resultat)
+        self.assertNotIn("~$ouvert.xlsx", resultat)
 
 
 if __name__ == "__main__":

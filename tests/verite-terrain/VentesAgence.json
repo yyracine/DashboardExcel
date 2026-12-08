@@ -1,0 +1,23 @@
+{
+  "_note": "Gabarit de vérité terrain d'un fichier réel — à remplir par vous, à la main, dans Excel. Un null signifie « pas encore rempli ». Les clés qui commencent par _ sont des commentaires, aucun code ne les lit. Aucune valeur n'est préremplie : ce serait vous souffler la réponse.",
+  "fichier": "VentesAgence.xlsx",
+  "redige_par": "yy",
+  "redige_le": "2026-12-08",
+  "feuille": "Factures",
+  "ligne_entete": 1,
+  "premiere_ligne_donnees": 2,
+  "derniere_ligne_donnees": 48,
+  "colonnes": [
+    { "lettre": "B", "intitule": "CODE FACTURE", "type": "texte", "utiliser": "oui" },
+    { "lettre": "C", "intitule": "DATE FACTURE", "type": "date", "utiliser": "oui" },
+    { "lettre": "D", "intitule": "CODE CLIENT", "type": "texte", "utiliser": "oui" },
+    { "lettre": "E", "intitule": "SECTEUR", "type": "texte", "utiliser": "oui" },
+    { "lettre": "F", "intitule": "VENDEUR", "type": "texte", "utiliser": "oui" },
+    { "lettre": "G", "intitule": "MONTANT", "type": "décimal", "utiliser": "oui" }
+  ],
+  "lignes_a_exclure": [],
+  "commentaires": null,
+  "_colonnes_note": "Une entrée par colonne exploitable, dans l'ordre du classeur : {\"lettre\": \"B\", \"intitule\": \"…\", \"type\": \"texte|date|entier|décimal|pourcentage|booléen|inconnu\", \"utiliser\": \"oui|non|à demander\"}.",
+  "_lignes_note": "Une entrée par ligne à écarter : {\"ligne\": 20, \"raison\": \"…\"}. Tableau vide = aucune ligne à exclure.",
+  "_ordre": "1. ouvrir le classeur dans Excel ; 2. remplir ce fichier ; 3. seulement ensuite comparer à ce que dit scripts/inventaire.py ; 4. noter les écarts dans commentaires."
+}

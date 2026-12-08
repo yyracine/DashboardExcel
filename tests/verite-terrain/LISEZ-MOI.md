@@ -24,9 +24,9 @@ erreur de lecture (utile à connaître), soit une ambiguïté du fichier (très 
 | `01-titre-et-commentaire.json` | `01-titre-et-commentaire.xlsx` | `fiches/01-titre-et-commentaire.md` |
 | `05-nombres-en-texte.json` | `05-nombres-en-texte.xlsx` | `fiches/05-nombres-en-texte.md` |
 | `06-sous-totaux-au-milieu.json` | `06-sous-totaux-au-milieu.xlsx` | `fiches/06-sous-totaux-au-milieu.md` |
+| `VentesAgence.json` | `VentesAgence.xlsx` (fichier réel, dossier `fichiers-utilisateur/`) | aucune fiche pour l'instant |
 
-Le message de démarrage demande qu'au moins un des trois soit un de vos
-fichiers réels. Dès que vous en avez déposé un, je crée son gabarit.
+Le message de démarrage demande qu'au moins un des trois soit un de vos fichiers réels : le gabarit `VentesAgence.json` porte sur votre classeur `VentesAgence.xlsx`, déposé dans `corpus/phase-0/fichiers-utilisateur/`. Les autres fichiers réels auront le même type de gabarit, à leur tour.
 
 ## Comment remplir
 

@@ -115,3 +115,13 @@ Ce qu'il ne fait pas, et qui reste vérifié à la main : la page web (aucun nav
 **Ce qu'il ne prétend pas savoir** : les critères techniques (`/health`, inventaire sans plantage, code du produit sans lien vers les réponses du kit). Il les renvoie à la commande de test au lieu de les deviner.
 
 **Point non tranché** : où vivent les fiches des fichiers réels. Le contrôle cherche une fiche portant le même nom que le classeur dans `corpus/phase-0/fichiers-utilisateur/`, et signale l'absence — il n'impose pas un dossier que personne n'a décidé. À trancher quand les premiers fichiers arriveront.
+
+## 15. Les classeurs réels ne sont pas versionnés
+
+Le dossier `corpus/phase-0/fichiers-utilisateur/` se trouve dans le dépôt, lui-même poussé sur GitHub. Y déposer des données de clients puis lancer `git add -A` les enverrait chez l'hébergeur — et un commit poussé ne s'efface pas vraiment.
+
+**Décision** : tout ce qui se trouve dans ce dossier est ignoré, **sauf les documents Markdown** (le `LISEZ-MOI.md`, et les fiches si on les y place). Un classeur ne peut donc pas partir par accident, quelle que soit son extension (`.xlsx`, `.xls`, `.xlsb`, `.ods`, `.csv`…), y compris dans un sous-dossier.
+
+**Conséquence assumée** : le corpus réel n'est pas sauvegardé par GitHub. Il doit l'être ailleurs. Si un classeur doit un jour être versionné, il faut une copie anonymisée, dans un autre dossier, et un ajout explicite : l'ignorance n'est pas contournée en silence.
+
+**Conflict possible** : le plan de développement veut que le corpus vive dans le dépôt. Ce n'est vrai que pour le kit, qui est fictif. Les fichiers réels restent locaux — écart assumé, pour la même raison qui interdit les données de démonstration dans le produit.

@@ -11,3 +11,12 @@ rapports/
 # Fichiers propres à l'outil de travail, pas au projet
 .cloud-attachments/
 .freebuff/
+
+# Classeurs déposés par vous : jamais poussés sur GitHub.
+# Tout est ignoré dans ce dossier, sauf les documents Markdown : un classeur ne
+# peut donc pas partir par accident, quelle que soit son extension
+# (.xlsx, .xls, .xlsb, .ods, .csv…), y compris dans un sous-dossier.
+corpus/phase-0/fichiers-utilisateur/**
+!corpus/phase-0/fichiers-utilisateur/**/
+!corpus/phase-0/fichiers-utilisateur/LISEZ-MOI.md
+!corpus/phase-0/fichiers-utilisateur/**/*.md

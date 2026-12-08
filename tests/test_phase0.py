@@ -31,6 +31,7 @@ import ast
 import asyncio
 import datetime
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -883,6 +884,38 @@ class TestVerrouExcelIgnore(unittest.TestCase):
         resultat = empreintes(self.base)
         self.assertIn("ouvert.xlsx", resultat)
         self.assertNotIn("~$ouvert.xlsx", resultat)
+
+
+class TestFichierNonLuSignale(unittest.TestCase):
+    """Un fichier déposé que rien ne sait lire est nommé, et jamais compté.
+
+    Le `.xls` (format 97-2003) se dépose comme les autres, mais l'inventaire
+    ne le lit pas. Le contrôle d'état doit le dire : sans cela, l'utilisateur
+    qui a déposé cinq fichiers voit « 4 fichier(s) réel(s) » sans explication.
+    """
+
+    def setUp(self):
+        dossier_temporaire = tempfile.TemporaryDirectory()
+        self.addCleanup(dossier_temporaire.cleanup)
+        self.base = Path(dossier_temporaire.name)
+        # Le contenu n'est jamais lu : seule l'extension est regardée ici.
+        (self.base / "vieux.xls").write_bytes(b"extension seule, contenu quelconque")
+        (self.base / "recent.xlsx").write_bytes(b"extension seule, contenu quelconque")
+
+    def module_etat(self):
+        specification = importlib.util.spec_from_file_location(
+            "etat_phase0", RACINE / "scripts" / "etat_phase0.py"
+        )
+        module = importlib.util.module_from_spec(specification)
+        specification.loader.exec_module(module)
+        return module
+
+    def test_un_xls_depose_est_nomme_et_pas_compte(self):
+        module = self.module_etat()
+        non_lus = [f.name for f in module.fichiers_non_lus(self.base)]
+        self.assertEqual(non_lus, ["vieux.xls"])
+        classeurs = [f.name for f in module.classeurs(self.base)]
+        self.assertEqual(classeurs, ["recent.xlsx"])
 
 
 if __name__ == "__main__":

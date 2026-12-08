@@ -303,3 +303,15 @@ Excel crée `~$nom.xlsx` à côté de chaque classeur ouvert. Ce fichier porte l
 **Limite assumée** : un vrai fichier de données nommé `~$…` serait ignoré. Le motif appartient à Excel et ce cas ne s'est pas présenté ; s'il arrive, l'ignorance sera visible dans le compte des fichiers.
 
 **Test** : `TestVerrouExcelIgnore` fabrique un classeur et un faux verrou `~$ouvert.xlsx` dans un dossier temporaire ; l'inventaire sort en code 0 sans nommer le verrou, et les empreintes ne le contiennent pas.
+
+## 26. Un fichier déposé que rien ne sait lire est nommé, jamais compté
+
+Le dépôt contenait `SALARIES POUR TCD-.xls`, un vrai fichier 97-2003 (signature OLE2 `d0 cf 11 e0 a1 b1 1a e1`, pas un `.xlsx` renommé). L'inventaire l'écartait proprement (« ignoré : … format 97-2003 »), mais le contrôle d'état ne le mentionnait pas : la boucle prévue parcourait les classeurs déjà filtrés sur les extensions lues, donc ne pouvait jamais tomber sur un `.xls`. L'utilisateur qui a déposé cinq fichiers lisait « 4 fichier(s) réel(s) » sans explication.
+
+**Décision** : `scripts/etat_phase0.py` nomme, sous le compte des fichiers réels, chaque fichier déposé dont l'extension est connue mais non lue, avec la raison. Ces fichiers n'entrent dans aucun compteur et ne bloquent rien de plus : le seuil reste à cinq classeurs lisibles.
+
+**Raisons** : un fichier ignoré en silence ressemble à un oubli de l'utilisateur ou à un comptage faux, et la règle « le doute se voit » demande de le nommer. La distinction compte : un `.xls` est un fichier voulu, un verrou `~$…` (§25) est un détail d'Excel et reste tu.
+
+**Limite assumée** : lire réellement le 97-2003 demande une dépendance (`python-calamine` ou `xlrd`), non approuvée à ce jour. En attendant, réenregistrer le classeur en `.xlsx` depuis Excel suffit à le faire compter.
+
+**Test** : `TestFichierNonLuSignale` place un `vieux.xls` et un `recent.xlsx` dans un dossier temporaire ; le premier est rendu par `fichiers_non_lus()` et absent de `classeurs()`, le second l'inverse.

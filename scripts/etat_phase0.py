@@ -74,6 +74,24 @@ def autres_fichiers(dossier: Path) -> list[Path]:
     )
 
 
+def fichiers_non_lus(dossier: Path) -> list[Path]:
+    """Fichiers déposés dont l'extension est connue mais que rien ne sait lire.
+
+    Un `.xls` (format 97-2003) déposé n'est pas un classeur pour la phase 0 :
+    il n'entre dans aucun compteur. Le taire ferait pourtant croire à un
+    fichier oublié ou à un compte faux ; il est donc nommé, une fois.
+    """
+    if not dossier.exists():
+        return []
+    return sorted(
+        f
+        for f in dossier.rglob("*")
+        if f.is_file()
+        and not est_verrou_excel(f)
+        and f.suffix.lower() in EXTENSIONS_NON_LUES
+    )
+
+
 def lignes_manquantes(gabarit: dict) -> list[str]:
     """Champs encore vides d'un gabarit, sans interpréter ce qu'il contient."""
     manquants = []
@@ -157,10 +175,12 @@ def main() -> int:
         + " — indicatif, ne bloque pas la phase 0."
     )
 
-    for fichier in fichiers_reels:
-        for extension, raison in EXTENSIONS_NON_LUES.items():
-            if fichier.suffix.lower() == extension:
-                print(f"        ! {fichier.name} : {raison} — sera signalé, pas analysé.")
+    for fichier in fichiers_non_lus(REELS):
+        raison = EXTENSIONS_NON_LUES[fichier.suffix.lower()]
+        print(
+            f"        ! {fichier.name} : {raison} — déposé mais non compté, "
+            "l'inventaire le signale sans l'analyser."
+        )
     for fichier in autres_fichiers(REELS):
         print(f"        ! {fichier.name} : extension inattendue, l'inventaire l'ignorera.")
 

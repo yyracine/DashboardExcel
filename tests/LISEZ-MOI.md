@@ -27,6 +27,7 @@ résultat ne dépende pas d'une seule machine.
 | `TestAucunCheminAbsoluDansLeRapport` | Sur un dossier temporaire hors dépôt : le rapport ne contient ni le chemin absolu du dossier, ni lettre de lecteur, ni racine personnelle, et le fichier reste identifiable par son nom. |
 | `TestLignesEtColonnesMasquees` | Sur un classeur fabriqué : la ligne 4 et la colonne C masquées sont nommées, le rapport dit que leurs valeurs restent comptées et la ligne masquée figure bien dans les lignes retenues ; un classeur identique sans masquage n'est pas signalé. Le tableau de synthèse sépare « Feuilles masquées » et « Lignes/colonnes masquées » : contenu masqué sans feuille masquée affiche 1 ligne et 1 colonne, une feuille masquée sans contenu affiche « — ». |
 | `TestVerrouExcelIgnore` | Un classeur laissé ouvert dans Excel (`~$ouvert.xlsx`) n'est ni inventorié ni compté dans les empreintes : la suite ne dépend pas de ce qui est ouvert sur la machine. |
+| `TestFichierNonLuSignale` | Un `.xls` déposé (format 97-2003) est nommé par le contrôle d'état avec sa raison, et n'entre dans aucun compteur ; un `.xlsx` voisin reste compté comme classeur. |
 
 ## Ce qu'elle ne vérifie pas
 

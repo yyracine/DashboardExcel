@@ -1222,6 +1222,22 @@ def ligne_tableau(cellule: Any) -> str:
     return texte(cellule).replace("|", "\\|")
 
 
+def resume_masquage(feuilles: Sequence[dict]) -> str:
+    """Ce qui est masqué dans une feuille : lignes et colonnes, sans mélange.
+
+    Une feuille masquée et une ligne masquée ne sont pas la même chose : les
+    compter ensemble ferait un nombre exact mais un libellé faux.
+    """
+    lignes = sum(len(f.get("masquees", {}).get("lignes", [])) for f in feuilles)
+    colonnes = sum(len(f.get("masquees", {}).get("colonnes", [])) for f in feuilles)
+    morceaux = []
+    if lignes:
+        morceaux.append(f"{lignes} ligne(s)")
+    if colonnes:
+        morceaux.append(f"{colonnes} colonne(s)")
+    return " et ".join(morceaux) if morceaux else "—"
+
+
 def rapport_markdown(fichiers: list[dict], racine: Path) -> str:
     maintenant = datetime.now().strftime("%d/%m/%Y %H:%M")
     lignes: list[str] = []
@@ -1246,19 +1262,25 @@ def rapport_markdown(fichiers: list[dict], racine: Path) -> str:
     ajouter("")
     ajouter("## Vue d'ensemble")
     ajouter("")
-    ajouter("| Fichier | Feuilles | Masquées | Lignes retenues | Alertes |")
-    ajouter("|---|---|---|---|---|")
+    ajouter(
+        "| Fichier | Feuilles | Feuilles masquées | Lignes/colonnes masquées "
+        "| Lignes retenues | Alertes |"
+    )
+    ajouter("|---|---|---|---|---|---|")
     for fichier in fichiers:
         if fichier["erreur"]:
-            ajouter(f"| `{fichier['chemin'].name}` | — | — | — | lecture impossible |")
+            ajouter(f"| `{fichier['chemin'].name}` | — | — | — | — | lecture impossible |")
             continue
         total = sum(len(f["classement"]["retenues"]) for f in fichier["feuilles"])
-        masquees = sum(1 for f in fichier["feuilles"] if f["etat"] == "masquée")
+        feuilles_masquees = sum(
+            1 for f in fichier["feuilles"] if f["etat"] == "masquée"
+        )
         nb_alertes = sum(len(alertes_feuille(f)) for f in fichier["feuilles"])
         if fichier.get("date1904"):
             nb_alertes += 1
         ajouter(
-            f"| `{fichier['chemin'].name}` | {len(fichier['feuilles'])} | {masquees} | "
+            f"| `{fichier['chemin'].name}` | {len(fichier['feuilles'])} | "
+            f"{feuilles_masquees} | {resume_masquage(fichier['feuilles'])} | "
             f"{nombre_lisible(total)} | {nb_alertes} |"
         )
     ajouter("")

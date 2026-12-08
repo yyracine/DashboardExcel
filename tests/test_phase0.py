@@ -725,6 +725,19 @@ class TestLignesEtColonnesMasquees(unittest.TestCase):
         feuille.append([datetime.date(2026, 1, 7), 999, "visible"])
         temoin.save(base / "temoin.xlsx")
 
+        # Feuille entièrement masquée : c'est l'autre façon de cacher, et la
+        # synthèse ne doit pas la confondre avec une ligne ou une colonne.
+        cachee = Workbook()
+        feuille = cachee.active
+        feuille.title = "Ventes"
+        feuille.append(["Date", "Montant"])
+        feuille.append([datetime.date(2026, 1, 5), 10])
+        referentiel = cachee.create_sheet("Referentiel")
+        referentiel.append(["Code", "Libelle"])
+        referentiel.append(["A1", "Chaise"])
+        referentiel.sheet_state = "hidden"
+        cachee.save(base / "feuille-cachee.xlsx")
+
         sortie = base / "rapport.md"
         cls.execution = subprocess.run(
             [
@@ -772,6 +785,32 @@ class TestLignesEtColonnesMasquees(unittest.TestCase):
 
     def test_un_classeur_sans_masquage_n_est_pas_signale(self):
         self.assertNotIn("masquées", self.section("temoin.xlsx"))
+
+    def synthese(self, nom: str) -> str:
+        prefixe = f"| `{nom}` |"
+        for ligne in self.rapport.splitlines():
+            if ligne.startswith(prefixe):
+                return ligne
+        raise AssertionError(f"Aucune ligne de synthèse pour {nom}.")
+
+    def test_la_synthese_nomme_chaque_type_de_masquage(self):
+        """L'ancienne colonne « Masquées » annonçait plus qu'elle ne comptait."""
+        entete = next(
+            ligne for ligne in self.rapport.splitlines() if ligne.startswith("| Fichier |")
+        )
+        self.assertIn("| Feuilles masquées |", entete)
+        self.assertIn("| Lignes/colonnes masquées |", entete)
+        self.assertNotIn("| Masquées |", entete)
+
+    def test_la_synthese_compte_les_lignes_et_colonnes_masquees(self):
+        self.assertIn(
+            "| 1 | 0 | 1 ligne(s) et 1 colonne(s) |",
+            self.synthese("masque.xlsx"),
+        )
+        self.assertIn("| 1 | 0 | — |", self.synthese("temoin.xlsx"))
+
+    def test_la_synthese_ne_confond_pas_feuille_et_contenu(self):
+        self.assertIn("| 2 | 1 | — |", self.synthese("feuille-cachee.xlsx"))
 
 
 if __name__ == "__main__":

@@ -21,7 +21,7 @@ rien, n'ouvre aucun port et ne se connecte à rien.
 | `TestFormulesSansValeurCalculee` | Sur un classeur fabriqué : une formule sans valeur enregistrée est signalée avec ses coordonnées, la colonne n'est pas annoncée vide, une formule déjà calculée n'est pas signalée, et la complétude ne porte que sur les valeurs connues. |
 | `TestSystemeDeDates1904` | Sur un classeur fabriqué portant `date1904="1"` : le rapport signale le système de dates 1904, l'écart de 1 462 jours et l'absence d'erreur visible ; un classeur identique sans le drapeau n'est pas signalé. |
 | `TestAucunCheminAbsoluDansLeRapport` | Sur un dossier temporaire hors dépôt : le rapport ne contient ni le chemin absolu du dossier, ni lettre de lecteur, ni racine personnelle, et le fichier reste identifiable par son nom. |
-| `TestLignesEtColonnesMasquees` | Sur un classeur fabriqué : la ligne 4 et la colonne C masquées sont nommées, le rapport dit que leurs valeurs restent comptées et la ligne masquée figure bien dans les lignes retenues ; un classeur identique sans masquage n'est pas signalé. |
+| `TestLignesEtColonnesMasquees` | Sur un classeur fabriqué : la ligne 4 et la colonne C masquées sont nommées, le rapport dit que leurs valeurs restent comptées et la ligne masquée figure bien dans les lignes retenues ; un classeur identique sans masquage n'est pas signalé. Le tableau de synthèse sépare « Feuilles masquées » et « Lignes/colonnes masquées » : contenu masqué sans feuille masquée affiche 1 ligne et 1 colonne, une feuille masquée sans contenu affiche « — ». |
 
 ## Ce qu'elle ne vérifie pas
 

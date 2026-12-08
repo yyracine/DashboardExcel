@@ -254,4 +254,6 @@ Masquer une ligne ou une colonne dans Excel ne supprime rien : la valeur reste d
 
 **Conséquence assumée** : un classeur dont les lignes masquées sont vides produira quand même l'alerte, puisqu'Excel ne masque pas des lignes vides par hasard. Un CSV n'a pas de masquage : aucune alerte ne peut y apparaître, ce qui est exact et non un oubli.
 
+**Tableau de synthèse** : la colonne « Masquées » de la vue d'ensemble ne comptait que les feuilles ; elle pouvait donc afficher 0 alors qu'une feuille cachait des lignes ou des colonnes — un chiffre juste sous un libellé faux. Elle est remplacée par deux colonnes explicites : « Feuilles masquées » (nombre de feuilles) et « Lignes/colonnes masquées » (détail, ou « — » quand il n'y en a pas). Le test le vérifie sur trois classeurs : contenu masqué sans feuille masquée (0 feuille ; 1 ligne et 1 colonne), feuille masquée sans contenu masqué (1 feuille ; —), et aucun masquage (0 ; —).
+
 **Test** : un classeur fabriqué masque la ligne 4 (qui porte 999) et la colonne C ; le rapport doit nommer la ligne 4 et la colonne C, dire que le contenu reste compté, et confirmer que la ligne est bien dans les lignes retenues. Un classeur témoin, identique sans masquage, ne doit rien déclencher.

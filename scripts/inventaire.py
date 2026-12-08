@@ -13,6 +13,10 @@ Les formules sont lues par la valeur qu'Excel a calculée et enregistrée. Une
 formule sans valeur enregistrée n'est jamais comptée comme une cellule vide :
 elle est signalée avec ses coordonnées.
 
+Un classeur déclaré en système de dates 1904 est signalé : ses dates ont quatre
+ans d'écart avec le système 1900 dès qu'un outil ignore ce drapeau, sans aucune
+erreur visible.
+
 Usage :
     python scripts/inventaire.py
     python scripts/inventaire.py --dossier corpus/phase-0/kit-de-depart
@@ -975,6 +979,8 @@ def analyser_fichier(chemin: Path, racine: Path) -> dict:
         "duree": 0.0,
         "csv": chemin.suffix.lower() == ".csv",
         "lecture": [],
+        # None pour un CSV : la notion de système de dates n'y existe pas.
+        "date1904": None,
     }
     debut = time.perf_counter()
     try:
@@ -984,6 +990,10 @@ def analyser_fichier(chemin: Path, racine: Path) -> dict:
             formules = _positions_formules(chemin)
             wb = openpyxl.load_workbook(chemin, data_only=True)
             try:
+                # openpyxl lit le drapeau `date1904` du classeur et s'en sert
+                # comme point de départ des numéros de série de dates : c'est
+                # la seule trace de ce choix dans le fichier.
+                resultat["date1904"] = wb.epoch.year == 1904
                 resultat["feuilles"] = [
                     analyser_feuille(ws, formules.get(ws.title)) for ws in wb.worksheets
                 ]
@@ -998,6 +1008,25 @@ def analyser_fichier(chemin: Path, racine: Path) -> dict:
 # --------------------------------------------------------------------------
 # Rendu du rapport
 # --------------------------------------------------------------------------
+
+def alerte_dates_1904(fichier: dict) -> str | None:
+    """Signale un classeur dont les dates partent de 1904, sans rien corriger.
+
+    Le drapeau est respecté à la lecture : les dates du rapport sont celles du
+    fichier. Le danger est ailleurs — toute copie, tout export ou tout outil qui
+    ignore ce drapeau relit les mêmes nombres avec 1 462 jours de plus, sans
+    qu'aucune erreur n'apparaisse.
+    """
+    if not fichier.get("date1904"):
+        return None
+    return (
+        "système de dates 1904 : les dates de ce classeur sont comptées depuis le "
+        "1er janvier 1904, soit 1 462 jours (quatre ans) avant le système 1900 par "
+        "défaut. L'inventaire respecte ce drapeau, mais toute copie, tout export ou "
+        "tout outil qui l'ignore affichera ces dates quatre ans plus tard, sans "
+        "aucune erreur visible — à vérifier avant tout calcul"
+    )
+
 
 def nombre_lisible(n: int) -> str:
     return f"{n:,}".replace(",", " ")
@@ -1153,6 +1182,8 @@ def rapport_markdown(fichiers: list[dict], racine: Path) -> str:
         total = sum(len(f["classement"]["retenues"]) for f in fichier["feuilles"])
         masquees = sum(1 for f in fichier["feuilles"] if f["etat"] == "masquée")
         nb_alertes = sum(len(alertes_feuille(f)) for f in fichier["feuilles"])
+        if fichier.get("date1904"):
+            nb_alertes += 1
         ajouter(
             f"| `{fichier['chemin'].name}` | {len(fichier['feuilles'])} | {masquees} | "
             f"{nombre_lisible(total)} | {nb_alertes} |"
@@ -1167,6 +1198,10 @@ def rapport_markdown(fichiers: list[dict], racine: Path) -> str:
             f"analysé en {fichier['duree']:.1f} s"
         )
         ajouter("")
+        alerte_1904 = alerte_dates_1904(fichier)
+        if alerte_1904:
+            ajouter(f"- ⚠ {alerte_1904}")
+            ajouter("")
         for note in fichier.get("lecture") or []:
             ajouter(f"- {note}")
         if fichier.get("lecture"):
@@ -1241,6 +1276,9 @@ def resume_terminal(fichiers: list[dict]) -> None:
         if fichier["erreur"]:
             print(f"  LECTURE IMPOSSIBLE — {fichier['erreur']}")
             continue
+        alerte_1904 = alerte_dates_1904(fichier)
+        if alerte_1904:
+            print(f"  ! {alerte_1904}")
         for feuille in fichier["feuilles"]:
             entete = feuille["entete"]
             etat = "visible" if feuille["etat"] == "visible" else feuille["etat"]
@@ -1344,6 +1382,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         len(alertes_feuille(f))
         for fichier in fichiers if not fichier["erreur"]
         for f in fichier["feuilles"]
+    ) + sum(
+        1 for fichier in fichiers
+        if not fichier["erreur"] and fichier.get("date1904")
     )
     print()
     print(

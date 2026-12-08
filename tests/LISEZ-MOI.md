@@ -19,6 +19,7 @@ rien, n'ouvre aucun port et ne se connecte à rien.
 | `TestAucunCodeDuProduitNeLitLeKit` | Aucun fichier de `backend/`, `frontend/app/` ou `scripts/` ne lit les fiches, le manifeste ni le `README.md` du kit ; `backend/` et `frontend/app/` ne nomment pas même le dossier du kit. |
 | `TestLectureCsv` | Séparateur et encodage CSV mesurés et écrits avec leur raison, séparateurs entre guillemets non comptés, et lignes de largeurs différentes jamais annoncées « régulières ». |
 | `TestFormulesSansValeurCalculee` | Sur un classeur fabriqué : une formule sans valeur enregistrée est signalée avec ses coordonnées, la colonne n'est pas annoncée vide, une formule déjà calculée n'est pas signalée, et la complétude ne porte que sur les valeurs connues. |
+| `TestSystemeDeDates1904` | Sur un classeur fabriqué portant `date1904="1"` : le rapport signale le système de dates 1904, l'écart de 1 462 jours et l'absence d'erreur visible ; un classeur identique sans le drapeau n'est pas signalé. |
 
 ## Ce qu'elle ne vérifie pas
 

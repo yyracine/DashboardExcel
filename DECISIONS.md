@@ -205,3 +205,19 @@ Le `README.md` du kit annonce « 8 valeurs de région » pour le fichier `02` ; 
 **Conséquence assumée** : quand des formules manquent, le dénominateur de la complétude n'est plus le nombre de lignes retenues. Le rapport l'écrit alors en clair (« 100 % (1/1 connues) »), pour que le chiffre reste vérifiable.
 
 **Coût** : une seconde lecture du classeur, sans `data_only`, pour connaître les positions des formules. Elle double la lecture du fichier ; la suite de tests passe d'environ 20 s à 21 s sur les dix fichiers du kit.
+
+## 20. Un classeur en système de dates 1904 est signalé
+
+Excel pour Mac comptait les dates depuis le 1er janvier 1904 ; le classeur le déclare par un drapeau (`date1904="1"`), et rien d'autre ne le trahit. Un outil qui ignore ce drapeau relit les mêmes numéros de série avec 1 462 jours de plus — quatre ans — et aucune erreur n'apparaît : ni dans Excel, ni dans un export, ni dans un rapport.
+
+**Options**
+
+| Option | Conséquence |
+|---|---|
+| Ne rien dire, lire avec le drapeau | Les dates du rapport sont justes pour ce fichier, mais rien ne prévient que le fichier est piégé pour tout le reste de la chaîne. |
+| Convertir les dates en 1900 dans le rapport | Le rapport afficherait des dates qui ne sont plus celles du fichier ; c'est une correction silencieuse, interdite. |
+| Lire avec le drapeau et signaler le classeur | Les valeurs restent celles du fichier, et le danger est écrit en clair, avec sa cause et son ampleur. |
+
+**Décision** : troisième option. Le drapeau est lu par `openpyxl` (`wb.epoch`), donc les dates du rapport sont celles du classeur. Une alerte au niveau du fichier — pas de la feuille, le choix appartient au classeur — dit que les dates partent de 1904, que l'écart est de 1 462 jours (quatre ans), et que toute copie, tout export ou tout outil qui ignore le drapeau les décalera sans erreur visible. Elle apparaît dans la section du fichier, dans la sortie terminal et dans le compte d'alertes.
+
+**Conséquence assumée** : aucun classeur du kit n'est en 1904, donc l'alerte n'y apparaît pas. Le test la vérifie sur un classeur fabriqué : le drapeau est injecté dans `xl/workbook.xml` (`<workbookPr date1904="1" />`), exactement comme un fichier Mac le porte, et un classeur identique sans le drapeau sert de témoin pour vérifier que le signal n'est pas permanent.

@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import datetime
 import hashlib
 import json
 import os
@@ -530,6 +531,92 @@ class TestFormulesSansValeurCalculee(unittest.TestCase):
 
     def test_la_ligne_de_formule_n_est_pas_comptee_comme_vide(self):
         self.assertNotIn("1 vide(s)", self.section())
+
+
+class TestSystemeDeDates1904(unittest.TestCase):
+    """Un classeur en système 1904 décale ses dates de quatre ans, sans erreur.
+
+    Excel pour Mac comptait les dates depuis le 1er janvier 1904. Ce choix est
+    enregistré dans le classeur (`date1904="1"`) et rien d'autre ne le trahit :
+    un outil qui ignore ce drapeau relit les mêmes nombres avec 1 462 jours de
+    plus. Le rapport doit le dire avant que quiconque calcule dessus.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        from openpyxl import Workbook
+
+        cls.dossier_temporaire = tempfile.TemporaryDirectory()
+        base = Path(cls.dossier_temporaire.name)
+
+        def ecrire(nom: str) -> Path:
+            classeur = Workbook()
+            feuille = classeur.active
+            feuille.title = "Ventes"
+            feuille.append(["Date", "Montant"])
+            feuille.append([datetime.date(2026, 1, 5), 10])
+            feuille.append([datetime.date(2026, 2, 3), 20])
+            chemin = base / nom
+            classeur.save(chemin)
+            return chemin
+
+        ecrire("dates-1900.xlsx")
+        mac = ecrire("dates-1904.xlsx")
+
+        # openpyxl écrit `<workbookPr />` : c'est là qu'Excel range le drapeau
+        # du système de dates. On l'ajoute comme le ferait un classeur Mac,
+        # sans toucher aux valeurs des cellules.
+        with zipfile.ZipFile(mac) as archive:
+            entrees = {nom: archive.read(nom) for nom in archive.namelist()}
+        entrees["xl/workbook.xml"] = entrees["xl/workbook.xml"].replace(
+            b"<workbookPr />", b'<workbookPr date1904="1" />'
+        )
+        with zipfile.ZipFile(mac, "w", zipfile.ZIP_DEFLATED) as archive:
+            for nom, contenu in entrees.items():
+                archive.writestr(nom, contenu)
+
+        sortie = base / "rapport.md"
+        cls.execution = subprocess.run(
+            [
+                sys.executable,
+                str(RACINE / "scripts" / "inventaire.py"),
+                "--dossier",
+                str(base),
+                "--sortie",
+                str(sortie),
+            ],
+            cwd=str(RACINE),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=dict(os.environ, PYTHONIOENCODING="utf-8"),
+            timeout=120,
+        )
+        cls.rapport = sortie.read_text(encoding="utf-8") if sortie.exists() else ""
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.dossier_temporaire.cleanup()
+
+    def section(self, nom: str) -> str:
+        return section_du_rapport(self.rapport, nom)
+
+    def test_le_classeur_1904_est_signale(self):
+        self.assertEqual(
+            self.execution.returncode,
+            0,
+            msg=f"Sortie d'erreur :\n{self.execution.stderr[-3000:]}",
+        )
+        section = self.section("dates-1904.xlsx")
+        self.assertIn("système de dates 1904", section)
+        self.assertIn("1 462 jours", section)
+        self.assertIn("quatre ans plus tard", section)
+        self.assertIn("sans aucune erreur visible", section)
+
+    def test_le_classeur_ordinaire_n_est_pas_signale(self):
+        """Sans le drapeau, aucune alerte : le signal ne doit pas être permanent."""
+        self.assertNotIn("1904", self.section("dates-1900.xlsx"))
 
 
 if __name__ == "__main__":

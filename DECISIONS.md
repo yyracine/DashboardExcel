@@ -237,3 +237,21 @@ Un fichier déposé hors du dépôt (dossier temporaire, dossier de travail) fai
 **Décision** : troisième option, dans cet ordre de préférence. Le dossier analysé étant celui que la personne a nommé elle-même, un chemin relatif à lui reste vérifiable sans rien révéler de plus. Aucun chemin absolu n'est écrit dans le rapport, y compris pour un dossier hors dépôt.
 
 **Conséquence** : la ligne d'en-tête de section peut afficher le seul nom du fichier quand il est à la racine du dossier analysé ; c'est redondant avec le titre, pas faux. Le test fabrique un dossier temporaire hors dépôt et vérifie qu'aucun chemin absolu, aucune lettre de lecteur et aucune racine personnelle n'apparaissent dans le rapport, tout en gardant le fichier identifiable.
+
+## 22. Les lignes et colonnes masquées sont signalées, pas retirées
+
+Masquer une ligne ou une colonne dans Excel ne supprime rien : la valeur reste dans le fichier, elle n'est simplement plus affichée. Un classeur peut donc contenir des montants ou des dates qu'aucun lecteur ne voit, sans la moindre erreur.
+
+**Options**
+
+| Option | Conséquence |
+|---|---|
+| Les exclure de l'analyse | Le rapport décrirait un tableau qui n'est pas celui du fichier : des valeurs réelles disparaîtraient, ce qui est exactement le piège à montrer. |
+| Les inclure sans rien dire | Les chiffres du rapport resteraient justes, mais personne ne saurait qu'ils viennent en partie de lignes invisibles. |
+| Les inclure et signaler | Le contenu analysé est celui du fichier, et l'écart entre le fichier et ce qu'un lecteur voit est écrit. |
+
+**Décision** : troisième option. `openpyxl` lit les valeurs des lignes et colonnes masquées ; elles restent donc dans les lignes retenues, les types et la complétude. Une alerte par feuille nomme les lignes et les colonnes concernées (tronquées au-delà de dix, sans dissimuler la suite) et dit en clair que ces valeurs sont dans le fichier et restent comptées, mais n'apparaissent pas à l'écran.
+
+**Conséquence assumée** : un classeur dont les lignes masquées sont vides produira quand même l'alerte, puisqu'Excel ne masque pas des lignes vides par hasard. Un CSV n'a pas de masquage : aucune alerte ne peut y apparaître, ce qui est exact et non un oubli.
+
+**Test** : un classeur fabriqué masque la ligne 4 (qui porte 999) et la colonne C ; le rapport doit nommer la ligne 4 et la colonne C, dire que le contenu reste compté, et confirmer que la ligne est bien dans les lignes retenues. Un classeur témoin, identique sans masquage, ne doit rien déclencher.

@@ -514,6 +514,12 @@ def _exemples(lignes_valeurs: Sequence[tuple[int, Any]], limite: int = 4) -> str
     )
 
 
+def _liste_courte(valeurs: Sequence[Any], limite: int = 10) -> str:
+    """Liste lisible, tronquée sans mentir sur ce qui suit."""
+    liste = ", ".join(str(v) for v in valeurs[:limite])
+    return liste + ("…" if len(valeurs) > limite else "")
+
+
 def profiler_colonnes(
     rows: Sequence[Sequence[Any]],
     entete: dict | None,
@@ -724,13 +730,15 @@ def analyser_lignes(
     nb_colonnes: int,
     nb_lignes: int | None = None,
     formules: set[tuple[int, int]] | None = None,
+    masquees: dict | None = None,
 ) -> dict:
     """Analyse commune aux classeurs et aux CSV.
 
     Les lignes arrivent brutes et sans conversion : une seule chaîne de
     diagnostic pour les deux formats, donc les mêmes pièges cherchés de la même
-    façon. Un CSV n'a ni fusion ni feuille masquée — on lui passe une liste de
-    fusions vide, ce qui est exact, pas une correction.
+    façon. Un CSV n'a ni fusion, ni feuille masquée, ni ligne ou colonne
+    masquée — on lui passe une liste de fusions vide et aucune zone masquée,
+    ce qui est exact, pas une correction.
     """
     nb_colonnes = max(nb_colonnes, 1)
     formules = formules or set()
@@ -777,6 +785,33 @@ def analyser_lignes(
             "exemples": [f"{get_column_letter(c)}{r}" for r, c in formules_zone[:8]],
             "colonnes": sorted({get_column_letter(c) for _, c in formules_zone}),
         },
+        "masquees": masquees or {"lignes": [], "colonnes": []},
+    }
+
+
+def lignes_et_colonnes_masquees(ws) -> dict:
+    """Lignes et colonnes que le classeur cache à l'affichage.
+
+    openpyxl lit quand même leurs valeurs : elles sont donc présentes dans
+    l'analyse, simplement invisibles pour qui ouvre le fichier. C'est un écart
+    entre ce que contient le classeur et ce qu'un lecteur en voit.
+    """
+    lignes = sorted(
+        int(indice)
+        for indice, dimension in ws.row_dimensions.items()
+        if dimension.hidden
+    )
+    colonnes: set[int] = set()
+    for dimension in ws.column_dimensions.values():
+        if not dimension.hidden:
+            continue
+        debut = int(dimension.min or 0)
+        fin = int(dimension.max or debut)
+        for indice in range(debut, fin + 1):
+            colonnes.add(indice)
+    return {
+        "lignes": lignes,
+        "colonnes": [get_column_letter(n) for n in sorted(colonnes) if n > 0],
     }
 
 
@@ -792,6 +827,7 @@ def analyser_feuille(ws, formules: set[tuple[int, int]] | None = None) -> dict:
         nb_colonnes=nb_colonnes,
         nb_lignes=ws.max_row or 0,
         formules=formules,
+        masquees=lignes_et_colonnes_masquees(ws),
     )
 
 
@@ -1083,6 +1119,26 @@ def alertes_feuille(feuille: dict) -> list[str]:
             f"(colonne(s) {colonnes} ; ex. {exemples}) : aucune valeur n'est "
             "disponible, elles ne sont ni remplies ni vides — ouvrir le classeur "
             "dans Excel et le recalculer"
+        )
+
+    # Puis ce qui existe mais ne se voit pas : lignes et colonnes masquées.
+    masquees = feuille.get("masquees") or {}
+    if masquees.get("lignes") or masquees.get("colonnes"):
+        details = []
+        if masquees.get("lignes"):
+            details.append(
+                f"{len(masquees['lignes'])} ligne(s) : {_liste_courte(masquees['lignes'])}"
+            )
+        if masquees.get("colonnes"):
+            details.append(
+                f"{len(masquees['colonnes'])} colonne(s) : "
+                f"{_liste_courte(masquees['colonnes'])}"
+            )
+        alertes.append(
+            "lignes ou colonnes masquées — "
+            + " ; ".join(details)
+            + " : ces valeurs existent dans le fichier et restent comptées ci-dessous, "
+            "mais elles n'apparaissent pas à l'écran et aucune erreur n'est affichée"
         )
 
     if entete is None:

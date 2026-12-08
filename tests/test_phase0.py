@@ -688,5 +688,91 @@ class TestAucunCheminAbsoluDansLeRapport(unittest.TestCase):
         self.assertIn("`hors-depot.xlsx` —", self.rapport)
 
 
+class TestLignesEtColonnesMasquees(unittest.TestCase):
+    """Une ligne ou une colonne masquée cache des données sans erreur.
+
+    `openpyxl` lit quand même ces valeurs : elles sont donc dans l'analyse,
+    alors qu'un lecteur du classeur ne les voit pas. Le rapport doit le dire
+    et préciser qu'elles restent comptées, sinon on croirait qu'elles
+    n'existent pas.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        from openpyxl import Workbook
+
+        cls.dossier_temporaire = tempfile.TemporaryDirectory()
+        base = Path(cls.dossier_temporaire.name)
+
+        masque = Workbook()
+        feuille = masque.active
+        feuille.title = "Ventes"
+        feuille.append(["Date", "Montant", "Commentaire"])
+        feuille.append([datetime.date(2026, 1, 5), 10, "visible"])
+        feuille.append([datetime.date(2026, 1, 6), 20, "visible"])
+        # Cette ligne porte une donnée réelle, simplement cachée à l'affichage.
+        feuille.append([datetime.date(2026, 1, 7), 999, "ligne masquee"])
+        feuille.row_dimensions[4].hidden = True
+        feuille.column_dimensions["C"].hidden = True
+        masque.save(base / "masque.xlsx")
+
+        temoin = Workbook()
+        feuille = temoin.active
+        feuille.title = "Ventes"
+        feuille.append(["Date", "Montant", "Commentaire"])
+        feuille.append([datetime.date(2026, 1, 5), 10, "visible"])
+        feuille.append([datetime.date(2026, 1, 6), 20, "visible"])
+        feuille.append([datetime.date(2026, 1, 7), 999, "visible"])
+        temoin.save(base / "temoin.xlsx")
+
+        sortie = base / "rapport.md"
+        cls.execution = subprocess.run(
+            [
+                sys.executable,
+                str(RACINE / "scripts" / "inventaire.py"),
+                "--dossier",
+                str(base),
+                "--sortie",
+                str(sortie),
+            ],
+            cwd=str(RACINE),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=dict(os.environ, PYTHONIOENCODING="utf-8"),
+            timeout=120,
+        )
+        cls.rapport = sortie.read_text(encoding="utf-8") if sortie.exists() else ""
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.dossier_temporaire.cleanup()
+
+    def section(self, nom: str) -> str:
+        return section_du_rapport(self.rapport, nom)
+
+    def test_les_lignes_et_colonnes_masquees_sont_signalees(self):
+        self.assertEqual(
+            self.execution.returncode,
+            0,
+            msg=f"Sortie d'erreur :\n{self.execution.stderr[-3000:]}",
+        )
+        section = self.section("masque.xlsx")
+        self.assertIn("lignes ou colonnes masquées", section)
+        self.assertIn("1 ligne(s) : 4", section)
+        self.assertIn("1 colonne(s) : C", section)
+
+    def test_le_rapport_dit_que_les_valeurs_restent_comptees(self):
+        """Masquer n'efface pas : le dire évite de croire la donnée absente."""
+        section = self.section("masque.xlsx")
+        self.assertIn("restent comptées", section)
+        # La ligne 4 est bien dans les lignes retenues : son contenu est lu.
+        self.assertIn("3 lignes retenues", section)
+
+    def test_un_classeur_sans_masquage_n_est_pas_signale(self):
+        self.assertNotIn("masquées", self.section("temoin.xlsx"))
+
+
 if __name__ == "__main__":
     unittest.main()

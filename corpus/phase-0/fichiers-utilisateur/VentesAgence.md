@@ -49,10 +49,11 @@ Votre gabarit `tests/verite-terrain/VentesAgence.json`, rempli à la main le 08/
   en C, …, MONTANT en G, alors que le classeur les porte en **A, B, C, D, E, F**. La colonne G
   est la colonne vide, sans intitulé.
 
-Je n'ai corrigé ni votre gabarit ni la mesure : les deux sont conservés tels quels. À trancher
-avec vous — soit vous avez compté à partir de 1 (1 = A), soit vous avez lu une autre vue du
-classeur. Tant que ce point n'est pas tranché, la comparaison automatique des colonnes sera
-fausse d'un cran, même si les intitulés concordent.
+Je n'ai corrigé ni votre gabarit ni la mesure avant que vous ne tranchiez : les deux sont
+restés tels quels, et l'écart a été laissé visible. **Le 08/12/2026, vous avez confirmé que la
+lecture A→F est la bonne** : le gabarit porte désormais les six bonnes lettres, ses intitulés,
+ses types et ses lignes n'ont pas bougé d'un caractère. L'écart venait d'un comptage qui
+démarrait à 2 au lieu de 1, pas d'une lecture différente du classeur.
 
 Votre `lignes_a_exclure` est vide : c'est cohérent avec une lecture « les données vont de 2 à 48 »,
 puisque les lignes vides sont après la dernière ligne de données. La mesure les signale quand même,
@@ -63,4 +64,5 @@ car une zone utilisée qui déborde est un fait du fichier.
 - **47 lignes retenues**, en-tête en ligne 1, lignes 49 à 51 exclues et nommées.
 - Colonne G nommée comme vide, jamais remplie ni renommée.
 - Aucune déduplication des clients, aucun regroupement de dates fait sans le dire.
-- L'écart de lettres du gabarit tranché avant toute comparaison automatique des colonnes.
+- Écart de lettres du gabarit (B→G au lieu de A→F) : **tranché** le 08/12/2026 en faveur de la
+  mesure du classeur, gabarit corrigé et décision inscrite dans `DECISIONS.md` (§27).

@@ -315,3 +315,15 @@ Le dépôt contenait `SALARIES POUR TCD-.xls`, un vrai fichier 97-2003 (signatur
 **Limite assumée** : lire réellement le 97-2003 demande une dépendance (`python-calamine` ou `xlrd`), non approuvée à ce jour. En attendant, réenregistrer le classeur en `.xlsx` depuis Excel suffit à le faire compter.
 
 **Test** : `TestFichierNonLuSignale` place un `vieux.xls` et un `recent.xlsx` dans un dossier temporaire ; le premier est rendu par `fichiers_non_lus()` et absent de `classeurs()`, le second l'inverse.
+
+## 27. Les colonnes de `VentesAgence.xlsx` se lisent en A→F, et la mesure du classeur fait foi
+
+Le gabarit de vérité terrain `tests/verite-terrain/VentesAgence.json`, rempli à la main, plaçait les six colonnes en B à G (CODE FACTURE en B, MONTANT en G). La lecture directe du classeur les place en A à F, la colonne G étant vide et sans intitulé.
+
+**Preuves, deux lectures indépendantes** : par `openpyxl`, `A1 = 'CODE FACTURE'`, `B1 = 'DATE FACTURE'`, …, `F1 = 'MONTANT'`, `G1 = None`, et les colonnes A à F portent chacune 48 cellules remplies contre 0 pour G ; dans le XML du fichier écrit par Excel, `<c r="A1" s="4" t="s"><v>0</v></c>` renvoie à la chaîne `CODE FACTURE`, `<c r="G1" s="5"/>` est une cellule vide qui n'a qu'un style. La zone déclarée `A1:G51` vient de ces cellules G vides stylées en G1 et G49 à G51, pas d'une donnée.
+
+**Décision** : la lecture A→F est retenue, confirmée par l'utilisateur le 08/12/2026 ; les six lettres du gabarit sont corrigées, ses intitulés, types et lignes n'ont pas changé. En cas de désaccord entre un gabarit rempli à la main et la mesure du classeur, **c'est la mesure qui fait foi**, mais l'écart est écrit (dans la fiche du fichier) et tranché par l'utilisateur — jamais corrigé en silence.
+
+**Raisons** : le décalage était uniforme (chaque lettre valait la vraie + 1), signature d'un comptage démarrant à 2 et non d'une lecture différente ; les attributs `r=` du XML sont écrits par Excel lui-même, ils ne dépendent d'aucune bibliothèque. Laisser l'écart visible a permis de le constater sans deviner : une correction silencieuse aurait produit un gabarit juste sans qu'on sache pourquoi il ne l'était plus.
+
+**Conséquence** : toute comparaison automatique des colonnes d'un fichier réel compare désormais des lettres justes. Le même contrôle devra être refait pour chaque nouveau gabarit rempli à la main.

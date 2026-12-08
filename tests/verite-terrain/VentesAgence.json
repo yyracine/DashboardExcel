@@ -8,12 +8,12 @@
   "premiere_ligne_donnees": 2,
   "derniere_ligne_donnees": 48,
   "colonnes": [
-    { "lettre": "B", "intitule": "CODE FACTURE", "type": "texte", "utiliser": "oui" },
-    { "lettre": "C", "intitule": "DATE FACTURE", "type": "date", "utiliser": "oui" },
-    { "lettre": "D", "intitule": "CODE CLIENT", "type": "texte", "utiliser": "oui" },
-    { "lettre": "E", "intitule": "SECTEUR", "type": "texte", "utiliser": "oui" },
-    { "lettre": "F", "intitule": "VENDEUR", "type": "texte", "utiliser": "oui" },
-    { "lettre": "G", "intitule": "MONTANT", "type": "décimal", "utiliser": "oui" }
+    { "lettre": "A", "intitule": "CODE FACTURE", "type": "texte", "utiliser": "oui" },
+    { "lettre": "B", "intitule": "DATE FACTURE", "type": "date", "utiliser": "oui" },
+    { "lettre": "C", "intitule": "CODE CLIENT", "type": "texte", "utiliser": "oui" },
+    { "lettre": "D", "intitule": "SECTEUR", "type": "texte", "utiliser": "oui" },
+    { "lettre": "E", "intitule": "VENDEUR", "type": "texte", "utiliser": "oui" },
+    { "lettre": "F", "intitule": "MONTANT", "type": "décimal", "utiliser": "oui" }
   ],
   "lignes_a_exclure": [],
   "commentaires": null,

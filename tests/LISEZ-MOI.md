@@ -10,6 +10,10 @@ Aucune dépendance n'a été ajoutée pour cela : la suite utilise seulement la
 bibliothèque standard de Python (`unittest`, `subprocess`). Elle n'installe
 rien, n'ouvre aucun port et ne se connecte à rien.
 
+La même commande tourne dans GitHub Actions à chaque push
+(`.github/workflows/tests.yml`, Python 3.13 sur `ubuntu-latest`), pour que le
+résultat ne dépende pas d'une seule machine.
+
 ## Ce qu'elle vérifie
 
 | Test | Ce qu'il prouve |

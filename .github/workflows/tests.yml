@@ -1,0 +1,29 @@
+name: Tests
+
+# À chaque push, sur toutes les branches : la suite ne doit pas dépendre d'une
+# seule machine. Aucune donnée réelle n'est nécessaire — le kit du corpus est
+# versionné et les autres classeurs sont fabriqués par les tests eux-mêmes.
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+
+      - name: Installer les dépendances
+        run: python -m pip install --upgrade pip -r requirements.txt
+
+      - name: Lancer la suite de tests
+        run: python -m unittest discover -s tests -v

@@ -257,3 +257,20 @@ Masquer une ligne ou une colonne dans Excel ne supprime rien : la valeur reste d
 **Tableau de synthèse** : la colonne « Masquées » de la vue d'ensemble ne comptait que les feuilles ; elle pouvait donc afficher 0 alors qu'une feuille cachait des lignes ou des colonnes — un chiffre juste sous un libellé faux. Elle est remplacée par deux colonnes explicites : « Feuilles masquées » (nombre de feuilles) et « Lignes/colonnes masquées » (détail, ou « — » quand il n'y en a pas). Le test le vérifie sur trois classeurs : contenu masqué sans feuille masquée (0 feuille ; 1 ligne et 1 colonne), feuille masquée sans contenu masqué (1 feuille ; —), et aucun masquage (0 ; —).
 
 **Test** : un classeur fabriqué masque la ligne 4 (qui porte 999) et la colonne C ; le rapport doit nommer la ligne 4 et la colonne C, dire que le contenu reste compté, et confirmer que la ligne est bien dans les lignes retenues. Un classeur témoin, identique sans masquage, ne doit rien déclencher.
+
+## 23. La suite de tests tourne dans GitHub Actions à chaque push
+
+Les 36 tests ne tournaient que sur une machine Windows, avec un Python 3.15 local : une régression pouvait être poussée sans que personne ne la voie avant de tirer le dépôt.
+
+**Décision** : `.github/workflows/tests.yml` lance `python -m unittest discover -s tests -v` à chaque push, sur toutes les branches, sur `ubuntu-latest` avec Python 3.13, après `pip install -r requirements.txt`.
+
+**Raisons**
+
+- Python 3.13 plutôt que le 3.15 local : 3.13 est disponible sur `setup-python` et couvre toute la syntaxe employée ; le but est de détecter une régression, pas de reproduire à l'identique la machine de développement.
+- `on: push` seulement, sans `pull_request` : c'est la demande. Ajouter les pull requests plus tard est une ligne.
+- Aucun secret, aucune donnée réelle : le kit du corpus est versionné, les autres classeurs sont fabriqués par les tests eux-mêmes. La CI ne peut donc pas échouer faute de fichiers.
+- `permissions: contents: read` : la CI lit le dépôt et n'écrit rien.
+- `cache: pip` met en cache les téléchargements de paquets, pas un environnement virtuel (il n'existe pas sur le runner).
+- `timeout-minutes: 10` : la suite dure environ 26 s ; au-delà de dix minutes, c'est un blocage, pas une lenteur.
+
+**Limites assumées** : la CI ne construit pas le frontend Next (aucun test ne le couvre), ne lit pas les `.xls` (format non supporté), et ne remplace pas un passage sur Windows — les chemins, encodages et fins de ligne Windows restent vérifiés localement. Aucun `gh` n'étant installé sur la machine, le premier résultat devra être lu dans l'onglet Actions du dépôt.

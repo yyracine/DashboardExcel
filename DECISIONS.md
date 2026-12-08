@@ -327,3 +327,29 @@ Le gabarit de vérité terrain `tests/verite-terrain/VentesAgence.json`, rempli 
 **Raisons** : le décalage était uniforme (chaque lettre valait la vraie + 1), signature d'un comptage démarrant à 2 et non d'une lecture différente ; les attributs `r=` du XML sont écrits par Excel lui-même, ils ne dépendent d'aucune bibliothèque. Laisser l'écart visible a permis de le constater sans deviner : une correction silencieuse aurait produit un gabarit juste sans qu'on sache pourquoi il ne l'était plus.
 
 **Conséquence** : toute comparaison automatique des colonnes d'un fichier réel compare désormais des lettres justes. Le même contrôle devra être refait pour chaque nouveau gabarit rempli à la main.
+
+## 28. La mesure va du gabarit vers l'inventaire, jamais l'inverse ; le script de comparaison montre, il ne tranche pas
+
+Le 08/12/2026, `scripts/comparer_verite_terrain.py` a été écrit pour mesurer la détection sans attendre la phase 1 : d'un côté un gabarit de vérité terrain rempli à la main, de l'autre le rapport Markdown de `scripts/inventaire.py`.
+
+**Décision** : un gabarit se remplit **à la main, classeur ouvert, avant de lancer l'inventaire** (et avant de lire la fiche du piège). Ensuite seulement, `comparer_verite_terrain.py` relit les deux et affiche les écarts. Le script ne corrige rien, ne choisit pas la bonne valeur et ne modifie aucun fichier : il écrit les deux versions et c'est l'utilisateur qui juge (suite du §27, où l'écart est écrit mais tranché par l'utilisateur).
+
+**Le sens de la flèche compte** : le rapport d'inventaire sert à *vérifier* le gabarit, jamais à le *remplir*. Un gabarit recopié depuis le rapport mesure la cohérence du script avec lui-même, pas sa justesse — le chiffre serait bon par construction. Le script le signale d'ailleurs : si le gabarit a été modifié après la génération du rapport, il affiche un avertissement « la mesure serait circulaire » et demande de relancer l'inventaire si le classeur a changé.
+
+**Ce que le script affiche** : cinq niveaux, aucun verdict global — `=` identique, `·` information vraie mais hors mesure (ligne vide au-delà de la zone, colonne vide), `≠` écart (les deux sources se contredisent), `?` à examiner (l'une signale ce que l'autre ne mentionne pas), `…` non mesurable (le point existe dans le gabarit, le rapport ne le publie pas). Code de sortie : 0 tout est identique, 1 au moins un écart, 2 incomplet sans écart.
+
+**Raisons**
+
+- Une mesure circulaire ne mesure rien : elle garantit seulement que deux morceaux du même raisonnement se ressemblent.
+- Un script qui trancherait les désaccords prendrait la place de la vérité terrain ; il deviendrait la référence, et la référence ne serait plus humaine.
+- Les absences ne sont pas des erreurs : la ligne d'en-tête à deux niveaux, le format d'affichage (pourcentage contre décimal) ou les champs `redige_par` / `redige_le` ne sont pas publiés par le rapport. Les compter comme écarts inventerait un désaccord. Ils sont annoncés « non mesurable » et n'entrent dans aucun total.
+- Le script relit le rapport **tel qu'il est écrit** : si `inventaire.py` change la forme de son rapport, la lecture le dit au lieu de deviner. Un rapport absent arrête la comparaison en code 2 avec la commande exacte pour le générer.
+
+**Limites assumées** : le script n'a aucun test automatisé à ce jour ; il ne lit pas le classeur lui-même (il compare deux textes, il ne peut donc pas arbitrer une lecture) ; la liste des lignes écartées est parfois tronquée dans le rapport, auquel cas la comparaison ligne à ligne est annoncée « non mesurable » plutôt que faussée.
+
+**Conséquence** : la vérification se fait par ces commandes, et un écart constaté se règle dans le gabarit ou dans le code de l'inventaire, jamais dans la sortie du script.
+
+```
+.venv/Scripts/python scripts/inventaire.py --dossier corpus/phase-0/kit-de-depart --sortie rapports/inventaire-kit.md
+.venv/Scripts/python scripts/comparer_verite_terrain.py --rapport rapports/inventaire-kit.md
+```

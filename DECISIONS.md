@@ -34,6 +34,8 @@ Le message (et le `README.md` du kit, ligne 37) annonçait « 8 valeurs de régi
 
 **Décision** : le critère de l'inventaire est « 4 régions distinctes sur 12 cellules après dépliage ». Le message de démarrage est corrigé. **Le `README.md` du kit n'est pas modifié**, puisque la règle 3 du message interdit de toucher au kit : l'erreur y reste, elle est signalée ici et dans le compte rendu.
 
+**Tranché et confirmé le 8 décembre 2026 — voir la décision 18.**
+
 ## 4. Emplacements
 
 - Fichiers Excel réels : `corpus/phase-0/fichiers-utilisateur/` — dossier distinct du kit, jamais préchargé, jamais affiché.
@@ -55,7 +57,9 @@ Aucun chemin absolu n'est écrit dans le code. L'hébergement ultérieur ne dema
 
 La spécification (P1, §7) autorise un modèle de langage pour trois usages (proposer des intitulés, suggérer des requêtes, rédiger le commentaire). Le message de démarrage l'interdit partout et exige des textes déterministes.
 
-**Décision pour la phase 0** : aucune IA, aucun service externe, aucune clé d'API. Le conflit n'a pas d'effet avant la phase 3, mais il devra être tranché avant T3.1 : soit les commentaires sont écrits par des gabarits déterministes, soit la spécification est rouverte. Signalé, non tranché.
+**Décision pour la phase 0** : aucune IA, aucun service externe, aucune clé d'API.
+
+**Tranché le 8 décembre 2026 — voir la décision 17 : gabarits déterministes, aucune IA, y compris en phase 3.**
 
 ## 7. Données de démonstration
 
@@ -129,3 +133,57 @@ Le dossier `corpus/phase-0/fichiers-utilisateur/` se trouve dans le dépôt, lui
 **Conséquence assumée** : le corpus réel n'est pas sauvegardé par GitHub. Il doit l'être ailleurs. Si un classeur doit un jour être versionné, il faut une copie anonymisée, dans un autre dossier, et un ajout explicite : l'ignorance n'est pas contournée en silence.
 
 **Conflict possible** : le plan de développement veut que le corpus vive dans le dépôt. Ce n'est vrai que pour le kit, qui est fictif. Les fichiers réels restent locaux — écart assumé, pour la même raison qui interdit les données de démonstration dans le produit.
+
+## 16. Volume du corpus réel : 5 pour clore, 15 pour mesurer
+
+Le plan et le message ne demandent pas la même chose. Le plan (T0.1) : « 15 à 20 fichiers réels et difficiles ». Le message : au moins 15 fichiers au total, dont au moins 5 réels en plus des dix du kit — donc 5 réels. Le même mot « 15 » ne désigne pas la même chose.
+
+**Options**
+
+| Option | Conséquence |
+|---|---|
+| 5 réels (15 au total avec le kit) | La phase 0 se clôt dès 5 fichiers, sans changer l'outil de contrôle (`MINIMUM_REELS = 5`, `MINIMUM_TOTAL = 15`). Mais 5 fichiers ne couvrent pas la variété des exports réels : c'est assez pour démarrer, pas assez pour conclure. |
+| 15 réels (25 au total) | Couverture bien meilleure pour la détection de la phase 1, mais repousse toute la suite tant que les 15 ne sont pas réunis, anonymisés et autorisés. |
+| Aucun seuil chiffré | Impossible à contrôler : le critère « le corpus est suffisant » n'est vérifiable par personne, et `scripts/etat_phase0.py` n'aurait plus rien à mesurer. |
+
+**Décision** : **5 fichiers réels pour clore la phase 0**, et **15 fichiers réels comme seuil d'entrée de la phase 1**, avant que la détection (T1.1) soit déclarée bonne.
+
+**Raison** : les deux nombres servent deux buts différents. 5 débloque la mesure tout de suite ; 15 sans délai repousserait tout le reste pour un gain qui ne sert qu'à la détection. Le seuil de clôture existant est déjà celui de l'outil de contrôle : rien à modifier dans le code.
+
+**Conséquence assumée** : entre les deux, la détection de phase 1 sera mesurée sur 5 fichiers seulement — insuffisant pour conclure. Ce déséquilibre doit apparaître dans le critère de sortie de T1.1, pas être oublié.
+
+## 17. IA générative : aucune, décision ferme
+
+Rappel du conflit (décision 6) : le message interdit l'IA, la spécification (§7, phase 3) l'autorisait pour proposer des intitulés, suggérer des requêtes et rédiger le commentaire.
+
+**Options**
+
+| Option | Conséquence |
+|---|---|
+| Aucune IA : gabarits déterministes | Les phrases d'analyse sont construites à partir des seuls nombres calculés. Reproductible, hors ligne, testable. Coût : un travail éditorial pour que les textes restent lisibles sans modèle. |
+| IA en phase 3 seulement | Conforme à la spécification, mais exige une clé, un appel réseau et une politique de données dans le chemin du texte. Un modèle peut formuler un chiffre qu'il n'a pas calculé, même nourri d'agrégats exacts. |
+| IA optionnelle, désactivée par défaut, avec repli déterministe | Sauve la spécification et le hors-ligne, mais double le chemin du texte, donc double les tests et les cas d'erreur, pour un bénéfice non mesuré. |
+
+**Décision** : **option A — aucune IA, aucun service externe, aucune clé, y compris en phase 3.**
+
+**Raisons** : 1) le message exige « 100 % local, sans compte, sans service externe, sans télémétrie » ; les deux autres options rendent cette exigence conditionnelle. 2) La règle « l'application n'invente rien » est structurellement incompatible avec un modèle qui peut produire une affirmation non calculée. 3) L'option C double la surface de test sans preuve d'un gain.
+
+**Conséquences** : la spécification §7 reste en écart et **n'est pas modifiée** (elle est intouchable, comme tout le reste de ce document). T3.1 devra produire ses phrases avec des gabarits par type de visuel, à partir des seuls agrégats calculés. Le coût est éditorial, pas technique — et il se planifie.
+
+## 18. Le README du kit garde son erreur
+
+Le `README.md` du kit annonce « 8 valeurs de région » pour le fichier `02` ; la réalité est 4 valeurs sur 12 cellules (décision 3).
+
+**Options**
+
+| Option | Conséquence |
+|---|---|
+| Ne pas toucher au kit | Le kit reste identique à ce qui a été livré, donc comparable et reproductible. Une phrase fausse subsiste dans un fichier de référence. |
+| Corriger le `README.md` seul | L'erreur disparaît du kit, mais `generer_kit_corpus.py` la réécrirait à la prochaine génération : le kit cesse d'être reproductible à l'identique. |
+| Corriger le `README.md` et le générateur | Cohérent, mais le kit n'est plus byte pour byte celui du départ, et `verifier_kit.py` (31 vérifications) doit être relu et rejoué. |
+
+**Décision** : **ne pas toucher au kit**. L'erreur reste dans `corpus/phase-0/kit-de-depart/README.md` ; elle est corrigée dans `docs/message-demarrage-phase-0.md` et consignée ici (décisions 3 et 18).
+
+**Raison** : le kit est une référence stable et reproductible, pas une documentation à maintenir. Sa valeur vient de ce qu'il ne bouge pas ; corriger une phrase pour un lecteur hypothétique coûterait sa fiabilité pour tous les autres usages (tests, comparaison, régénération).
+
+**Conséquence** : qui lit ce `README.md` sans lire ce journal lira une erreur. C'est le prix, et il est écrit ici. Si le kit est un jour régénéré volontairement, la correction du générateur devient possible en une passe — mais ce n'est pas la phase 0.

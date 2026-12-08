@@ -780,7 +780,7 @@ def detecter_separateur(lignes: Sequence[str]) -> tuple[str | None, str]:
     if not echantillon:
         return None, "fichier vide : aucun séparateur à proposer"
 
-    mesures: dict[str, tuple[float, int, int, int]] = {}
+    mesures: dict[str, tuple[float, int, int, int, int]] = {}
     for candidat in SEPARATEURS_CANDIDATS:
         comptes = [_compter_hors_guillemets(ligne, candidat) for ligne in echantillon]
         presents = [compte for compte in comptes if compte > 0]
@@ -789,7 +789,13 @@ def detecter_separateur(lignes: Sequence[str]) -> tuple[str | None, str]:
         regularite = len(presents) / len(echantillon)
         occurrence, repetitions = Counter(presents).most_common(1)[0]
         coherence = repetitions / len(presents)
-        mesures[candidat] = (regularite * coherence, occurrence, len(presents), len(echantillon))
+        mesures[candidat] = (
+            regularite * coherence,
+            occurrence,
+            len(presents),
+            len(echantillon),
+            repetitions,
+        )
 
     if not mesures:
         return (
@@ -798,14 +804,22 @@ def detecter_separateur(lignes: Sequence[str]) -> tuple[str | None, str]:
             "n'apparaît : chaque ligne est lue comme une seule colonne",
         )
 
-    candidat, (_, occurrence, presents, total) = max(mesures.items(), key=lambda x: x[1][0])
-    # `occurrence` vaut toujours au moins 1 (il vient des comptes non nuls) :
-    # seule la présence sur toutes les lignes fait la régularité.
-    certitude = "régulier" if presents == total else "irrégulier, à vérifier"
+    candidat, (_, occurrence, presents, total, repetitions) = max(
+        mesures.items(), key=lambda x: x[1][0]
+    )
+    # Deux conditions, pas une : le séparateur doit être sur toutes les lignes
+    # ET le nombre de champs ne doit pas varier. Une ligne plus large qu'une
+    # autre reste irrégulière, même si le séparateur est partout.
+    if presents == total and repetitions == presents:
+        detail = f"{occurrence + 1} champ(s) par ligne (régulier)"
+    else:
+        detail = (
+            f"{occurrence + 1} champ(s) sur {repetitions} des {presents} ligne(s) "
+            "où il apparaît (irrégulier, à vérifier)"
+        )
     return (
         candidat,
-        f"« {candidat} » retenu car présent sur {presents} ligne(s) sur {total}, "
-        f"{occurrence + 1} champ(s) par ligne ({certitude})",
+        f"« {candidat} » retenu car présent sur {presents} ligne(s) sur {total}, {detail}",
     )
 
 

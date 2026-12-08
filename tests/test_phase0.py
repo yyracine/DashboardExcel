@@ -347,6 +347,11 @@ class TestLectureCsv(unittest.TestCase):
         (base / "d-guillemets.csv").write_bytes(
             'Produit,Note\n"Chaise;bois",3\n"Table;verre",1\n'.encode("utf-8")
         )
+        # Séparateur présent sur toutes les lignes, mais largeurs différentes :
+        # 2, 2, 1 puis 3 champs. Ce n'est pas un fichier « régulier ».
+        (base / "e-irregulier.csv").write_bytes(
+            b"Nom,Quantite,Prix\nChaise,3,45\nTable,1\nLampe,2,19,9\n"
+        )
 
         sortie = base / "rapport.md"
         cls.execution = subprocess.run(
@@ -405,6 +410,20 @@ class TestLectureCsv(unittest.TestCase):
         section = self.section("d-guillemets.csv")
         self.assertIn("séparateur « , »", section)
         self.assertIn("2 champ(s) par ligne", section)
+
+    def test_largeurs_differentes_ne_sont_pas_annoncees_regulieres(self):
+        """Un séparateur partout ne suffit pas : la largeur des lignes compte.
+
+        Sans la constance du nombre de champs, un fichier aux lignes de
+        largeurs différentes sortait « régulier » — une affirmation fausse.
+        """
+        section = self.section("e-irregulier.csv")
+        self.assertIn("séparateur « , »", section)
+        self.assertIn("irrégulier, à vérifier", section)
+        # Les deux lignes de 2 virgules donnent 3 champs ; les deux autres,
+        # 1 et 3 virgules, en donnent 2 et 4. Le plus fréquent est donc 3.
+        self.assertIn("3 champ(s) sur 2 des 4 ligne(s)", section)
+        self.assertNotIn("(régulier)", section)
 
 
 if __name__ == "__main__":

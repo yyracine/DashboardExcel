@@ -345,7 +345,7 @@ Le 08/12/2026, `scripts/comparer_verite_terrain.py` a été écrit pour mesurer 
 - Les absences ne sont pas des erreurs : la ligne d'en-tête à deux niveaux, le format d'affichage (pourcentage contre décimal) ou les champs `redige_par` / `redige_le` ne sont pas publiés par le rapport. Les compter comme écarts inventerait un désaccord. Ils sont annoncés « non mesurable » et n'entrent dans aucun total.
 - Le script relit le rapport **tel qu'il est écrit** : si `inventaire.py` change la forme de son rapport, la lecture le dit au lieu de deviner. Un rapport absent arrête la comparaison en code 2 avec la commande exacte pour le générer.
 
-**Limites assumées** : le script n'a aucun test automatisé à ce jour ; il ne lit pas le classeur lui-même (il compare deux textes, il ne peut donc pas arbitrer une lecture) ; la liste des lignes écartées est parfois tronquée dans le rapport, auquel cas la comparaison ligne à ligne est annoncée « non mesurable » plutôt que faussée.
+**Limites assumées** : les tests de `tests/test_comparer_verite_terrain.py` couvrent l'accord, un écart réel, un point non mesurable, un gabarit encore vide, un rapport absent et l'avertissement de mesure circulaire — mais pas la justesse du rapport lui-même (c'est `tests/test_phase0.py`) ; il ne lit pas le classeur lui-même (il compare deux textes, il ne peut donc pas arbitrer une lecture) ; la liste des lignes écartées est parfois tronquée dans le rapport, auquel cas la comparaison ligne à ligne est annoncée « non mesurable » plutôt que faussée.
 
 **Conséquence** : la vérification se fait par ces commandes, et un écart constaté se règle dans le gabarit ou dans le code de l'inventaire, jamais dans la sortie du script.
 

@@ -1,0 +1,13 @@
+# Dépendances et artefacts locaux
+node_modules/
+.next/
+.venv/
+__pycache__/
+*.pyc
+
+# Rapports d'inventaire : régénérables
+rapports/
+
+# Fichiers propres à l'outil de travail, pas au projet
+.cloud-attachments/
+.freebuff/

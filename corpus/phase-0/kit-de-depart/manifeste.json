@@ -1,0 +1,294 @@
+{
+  "genere_le": "2026-12-07",
+  "graine_aleatoire": 20261207,
+  "nature": "Données entièrement fictives, générées pour tester l'import.",
+  "fichiers": [
+    {
+      "fichier": "01-titre-et-commentaire.xlsx",
+      "numero": "01",
+      "feuille": "Ventes",
+      "entete_ligne": 6,
+      "donnees_lignes": 12,
+      "piege": "Un titre et un commentaire occupent les lignes 1 à 3, la vraie ligne d'en-tête n'est qu'en ligne 6, la colonne A est vide et la colonne G contient des données sans intitulé. Une ligne TOTAL ferme le tableau après une ligne vide.",
+      "attendu": "Détecter l'en-tête en ligne 6, ignorer A et G comme colonnes vides ou sans nom, proposer les 5 colonnes B à F, signaler la ligne 20 comme total et non comme donnée. La colonne G sans intitulé doit être proposée à l'utilisateur, pas écartée en silence.",
+      "types": "Date = date ; Client = texte ; Produit = texte ; Quantité = entier ; Montant HT = décimal.",
+      "exclure": "Ligne 20 (total) et ligne 19 (vide).",
+      "anomalies": [
+        "lignes 1 à 3 occupées par un titre et un commentaire",
+        "colonne A entièrement vide",
+        "colonne G remplie mais sans en-tête",
+        "ligne 19 vide",
+        "ligne 20 = TOTAL du tableau"
+      ],
+      "taille_octets": 5846,
+      "feuilles_reelles": [
+        {
+          "nom": "Ventes",
+          "lignes": 20,
+          "colonnes": 7,
+          "etat": "visible"
+        }
+      ]
+    },
+    {
+      "fichier": "02-cellules-fusionnees.xlsx",
+      "numero": "02",
+      "feuille": "Commandes",
+      "entete_ligne": "1 et 2 (en-tête sur deux niveaux)",
+      "donnees_lignes": 12,
+      "piege": "En-tête sur deux lignes, dont un groupe fusionné (Ventes / Commandes + CA). La colonne Région est fusionnée sur trois lignes : la valeur n'existe que sur la première, les deux suivantes sont vides à la lecture.",
+      "attendu": "Reconstituer un en-tête unique (Région, Ville, Mois, Commandes, CA) et propager « Nord » aux deux lignes suivantes. Une lecture naïve produit 8 lignes exploitables sur 12 et une colonne Région à moitié vide : l'application doit le voir et le dire, pas remplir au hasard.",
+      "types": "Région = texte ; Ville = texte ; Mois = texte (AAAA-MM) ; Commandes = entier ; CA = décimal.",
+      "exclure": "Aucune ligne à exclure, mais les cellules fusionnées doivent être dépliées avant comptage.",
+      "anomalies": [
+        "en-tête sur deux lignes",
+        "groupe d'en-tête fusionné D1:E1",
+        "4 blocs de cellules fusionnées dans la colonne Région"
+      ],
+      "taille_octets": 5473,
+      "feuilles_reelles": [
+        {
+          "nom": "Commandes",
+          "lignes": 14,
+          "colonnes": 5,
+          "etat": "visible"
+        }
+      ]
+    },
+    {
+      "fichier": "03-dates-en-texte.xlsx",
+      "numero": "03",
+      "feuille": "Factures",
+      "entete_ligne": 1,
+      "donnees_lignes": 24,
+      "piege": "La même colonne mélange six écritures de date : texte français, texte ISO, texte en toutes lettres, texte sur deux chiffres, vraie date Excel, et numéro de série Excel stocké en nombre (46093).",
+      "attendu": "Convertir les 24 lignes en une date unique, et lister explicitement les 3 numéros de série reconnus comme dates (46093, 46096, 46101) au lieu de les traiter comme des nombres. Si l'application affiche 46093 dans la colonne des dates, elle a échoué.",
+      "types": "Date = date ; Facture = texte ; Montant = décimal.",
+      "exclure": "Aucune.",
+      "anomalies": [
+        "6 écritures de dates différentes dans une seule colonne",
+        "3 numéros de série Excel stockés en nombres (46093, 46096, 46101)",
+        "cellules texte et cellules date mélangées dans la même colonne"
+      ],
+      "taille_octets": 5562,
+      "feuilles_reelles": [
+        {
+          "nom": "Factures",
+          "lignes": 25,
+          "colonnes": 3,
+          "etat": "visible"
+        }
+      ]
+    },
+    {
+      "fichier": "04-dates-ambigues.xlsx",
+      "numero": "04",
+      "feuille": "Relevés",
+      "entete_ligne": 1,
+      "donnees_lignes": 18,
+      "piege": "Toutes les dates sont au format jj/mm/aaaa avec un jour inférieur à 13 : 03/04/2026 peut être le 3 avril ou le 14 mars. Aucune ligne ne permet de trancher, et les deux dernières lignes sont en ISO sans lien avec les autres.",
+      "attendu": "Ne pas choisir. L'application doit afficher les deux lectures possibles, expliquer pourquoi elle hésite, et demander à l'utilisateur (une seule question pour toute la colonne). C'est le cas de test de la règle « le doute se voit » : décider en silence est une faute, pas une optimisation.",
+      "types": "Date = date (ambiguë jour/mois) ; Libellé = texte ; Montant = décimal signé.",
+      "exclure": "Aucune.",
+      "anomalies": [
+        "16 dates ambiguës jour/mois (jour <= 12)",
+        "2 dates ISO au milieu de la colonne",
+        "montants négatifs légitimes"
+      ],
+      "taille_octets": 5382,
+      "feuilles_reelles": [
+        {
+          "nom": "Relevés",
+          "lignes": 19,
+          "colonnes": 3,
+          "etat": "visible"
+        }
+      ]
+    },
+    {
+      "fichier": "05-nombres-en-texte.xlsx",
+      "numero": "05",
+      "feuille": "Montants",
+      "entete_ligne": 1,
+      "donnees_lignes": 14,
+      "piege": "Trois colonnes numériques dont les valeurs sont majoritairement du texte : espaces insécables, virgule décimale, symboles € et %, « 12 k€ », négatif comptable « (1 200,00) », « 3 unités », « n/a », « NC », « n/d », tirets, cellules vides, et deux vrais nombres au milieu.",
+      "attendu": "Proposer un type numérique, puis afficher la liste des 14 valeurs refusées avec la raison et une action (« convertir », « laisser en texte », « exclure la ligne »). « 12 k€ » doit être signalé comme ambigu (12 000 ou 12 000 € ? unité non documentée) : proposer, jamais décider. Aucun zéro de remplacement, aucune ligne supprimée en silence.",
+      "types": "Référence = texte ; Montant = décimal (après correction) ; Remise = pourcentage ; Quantité = entier.",
+      "exclure": "Aucune ligne par défaut : c'est à l'utilisateur de trancher.",
+      "anomalies": [
+        "montants en texte avec espaces insécables et virgule décimale",
+        "négatif comptable (1 200,00)",
+        "« 12 k€ » (unité non documentée)",
+        "5 valeurs sentinelles : n/a, NC, n/d, -, vide",
+        "« 3 unités », « 7 unités » : nombre et unité dans la même cellule",
+        "cellules texte et nombres réels mélangés"
+      ],
+      "taille_octets": 5362,
+      "feuilles_reelles": [
+        {
+          "nom": "Montants",
+          "lignes": 15,
+          "colonnes": 4,
+          "etat": "visible"
+        }
+      ]
+    },
+    {
+      "fichier": "06-sous-totaux-au-milieu.xlsx",
+      "numero": "06",
+      "feuille": "Ventes 2026",
+      "entete_ligne": 1,
+      "donnees_lignes": 20,
+      "piege": "Trois sous-totaux insérés entre les blocs de données, une ligne d'en-tête répétée au milieu de la feuille (ligne 23), des lignes vides de séparation, et un TOTAL GÉNÉRAL en fin de tableau.",
+      "attendu": "Utiliser les 20 vraies lignes de données et exclure les 4 lignes de sous-total ou total et la répétition d'en-tête. Le contrôle qui compte : la somme de la colonne CA des lignes retenues doit égaler le TOTAL GÉNÉRAL du fichier. Si elle est doublée, des sous-totaux ont été comptés.",
+      "types": "Date = date ; Commercial = texte ; Produit = texte ; Quantité = entier ; CA = décimal.",
+      "exclure": "Lignes 7, 14, 21 (sous-totaux), 23 (en-tête répété), 29 (total général), et les lignes vides 8, 15, 22.",
+      "anomalies": [
+        "3 sous-totaux intercalés dans le corps du tableau",
+        "en-tête répété à la ligne 23",
+        "lignes vides entre les blocs",
+        "ligne TOTAL GÉNÉRAL en fin de feuille"
+      ],
+      "taille_octets": 5801,
+      "feuilles_reelles": [
+        {
+          "nom": "Ventes 2026",
+          "lignes": 29,
+          "colonnes": 5,
+          "etat": "visible"
+        }
+      ]
+    },
+    {
+      "fichier": "07-plusieurs-feuilles.xlsx",
+      "numero": "07",
+      "feuille": "Données",
+      "entete_ligne": 1,
+      "donnees_lignes": 10,
+      "piege": "Quatre feuilles visibles dont deux qui ne sont pas des données (TCD, Notes) et une feuille vide (Brouillon), plus une feuille masquée (Référentiel).",
+      "attendu": "Lister les feuilles avec leurs dimensions et leur contenu probable, proposer « Données » en premier, et ne jamais importer silencieusement le TCD ni la feuille Notes. Signaler l'existence de la feuille masquée sans l'ouvrir d'office.",
+      "types": "Code = texte ; Libellé = texte ; Famille = texte ; Prix unitaire = décimal ; Stock = entier.",
+      "exclure": "Feuilles TCD, Notes, Brouillon et Référentiel : hors périmètre.",
+      "anomalies": [
+        "feuille TCD (agrégats, pas des données)",
+        "feuille Brouillon vide",
+        "feuille Notes en texte libre",
+        "feuille Référentiel masquée"
+      ],
+      "taille_octets": 7548,
+      "feuilles_reelles": [
+        {
+          "nom": "Données",
+          "lignes": 11,
+          "colonnes": 5,
+          "etat": "visible"
+        },
+        {
+          "nom": "TCD",
+          "lignes": 8,
+          "colonnes": 2,
+          "etat": "visible"
+        },
+        {
+          "nom": "Brouillon",
+          "lignes": 1,
+          "colonnes": 1,
+          "etat": "visible"
+        },
+        {
+          "nom": "Notes",
+          "lignes": 4,
+          "colonnes": 1,
+          "etat": "visible"
+        },
+        {
+          "nom": "Référentiel",
+          "lignes": 5,
+          "colonnes": 2,
+          "etat": "hidden"
+        }
+      ]
+    },
+    {
+      "fichier": "08-doublons-et-casse.xlsx",
+      "numero": "08",
+      "feuille": "Clients",
+      "entete_ligne": 1,
+      "donnees_lignes": 20,
+      "piege": "20 lignes pour 13 clients réels : doublons exacts, doublons avec casse différente, espaces avant et après (y compris insécable), « Jean Dupont » et « Jean  Dupont » (double espace), deux inscriptions à un jour d'écart.",
+      "attendu": "Signaler 13 clients distincts et 7 doublons probables, en montrant à chaque fois les deux lignes rapprochées et pourquoi. Ne fusionner aucune ligne automatiquement : le choix revient à l'utilisateur. Attention, Claire Moreau et Thomas Petit ne sont pas dans le même cas (dépense différente / dates différentes).",
+      "types": "Nom = texte ; Email = texte ; Ville = texte ; Inscription = date ; Dépense = décimal.",
+      "exclure": "Aucune ligne sans décision de l'utilisateur.",
+      "anomalies": [
+        "4 doublons exacts",
+        "3 doublons avec casse ou espaces différents",
+        "double espace dans deux noms",
+        "villes en minuscules ou avec espaces",
+        "une date réelle au milieu de 19 dates en texte"
+      ],
+      "taille_octets": 5822,
+      "feuilles_reelles": [
+        {
+          "nom": "Clients",
+          "lignes": 21,
+          "colonnes": 5,
+          "etat": "visible"
+        }
+      ]
+    },
+    {
+      "fichier": "09-colonnes-creuses.xlsx",
+      "numero": "09",
+      "feuille": "Export large",
+      "entete_ligne": 3,
+      "donnees_lignes": 300,
+      "piege": "35 colonnes dont 25 quasi vides (une seule valeur dans la colonne 20), titre en ligne 1, en-tête en ligne 3, colonne 10 sans intitulé, taux de remplissage très inégal (date 90 %, CA 67 %, marge 80 %), et trois valeurs aberrantes dans le chiffre d'affaires.",
+      "attendu": "Masquer ou proposer d'écarter les colonnes vides, afficher le taux de remplissage par colonne, et signaler 999999, -1 et 0 comme valeurs à vérifier sans les supprimer. Une moyenne calculée avec 999999 est fausse : c'est exactement ce que l'application doit empêcher de publier sans avertissement.",
+      "types": "Code client = texte ; Nom = texte ; Ville = texte ; Segment = texte ; Date ouverture = date ; Chiffre d'affaires = décimal ; Marge = décimal ; Commentaire interne = texte ; Téléphone = texte ; colonne 10 = texte.",
+      "exclure": "Colonnes 11 à 35 (vides ou à une seule valeur).",
+      "anomalies": [
+        "titre en ligne 1, en-tête en ligne 3",
+        "colonne 10 sans intitulé",
+        "25 colonnes quasi vides",
+        "3 valeurs aberrantes (999999, -1, 0)",
+        "colonnes à remplissage partiel (90 %, 67 %, 80 %)"
+      ],
+      "taille_octets": 18852,
+      "feuilles_reelles": [
+        {
+          "nom": "Export large",
+          "lignes": 303,
+          "colonnes": 35,
+          "etat": "visible"
+        }
+      ]
+    },
+    {
+      "fichier": "10-gros-volume.xlsx",
+      "numero": "10",
+      "feuille": "Transactions",
+      "entete_ligne": 1,
+      "donnees_lignes": 50000,
+      "piege": "50 000 lignes propres en apparence, avec cinq anomalies noyées : une ligne entièrement vide, deux montants en texte, une date en texte et un identifiant dupliqué. Sert au test de performance (analyse initiale, aperçu en moins de 2 secondes).",
+      "attendu": "Traiter les 50 000 lignes sans blocage, retrouver les 5 anomalies et les citer par leur numéro de ligne. Le nombre de lignes de données attendu est 49 999 (la ligne vide compte comme une ligne du fichier mais pas comme une donnée) : tout écart doit être expliqué à l'écran.",
+      "types": "ID = texte ; Date = date ; Agence = texte ; Catégorie = texte ; Montant = décimal ; Statut = texte.",
+      "exclure": "Ligne 1235 (ligne vide).",
+      "anomalies": [
+        "ligne 1235 entièrement vide",
+        "montant en texte ligne 20001",
+        "montant « n/a » ligne 31001",
+        "date en texte ligne 45001",
+        "identifiant dupliqué ligne 40001 (TX039999)"
+      ],
+      "taille_octets": 1649240,
+      "feuilles_reelles": [
+        {
+          "nom": "Transactions",
+          "lignes": 50001,
+          "colonnes": 6,
+          "etat": "visible"
+        }
+      ]
+    }
+  ]
+}

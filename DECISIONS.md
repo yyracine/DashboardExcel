@@ -72,11 +72,15 @@ La spécification (P1, §7) autorise un modèle de langage pour trois usages (pr
 
 **Décision** : `scripts/inventaire.py` décrit et signale ; il ne corrige rien, ne convertit rien, n'écrit jamais dans le dossier analysé. Il n'anticipe pas la phase 1 : pas de moteur de détection caché dedans. Ses heuristiques d'en-tête sont annoncées avec un score et un niveau de confiance, jamais comme une vérité.
 
-## 10. Formats non lus
+## 10. Formats : ce qui est lu, ce qui ne l'est pas
 
-`openpyxl` ne lit ni `.xls` (format 97-2003) ni `.csv`, alors que la spécification (§3.1) les met dans le périmètre. L'inventaire les signale comme « non lus » au lieu de planter.
+Les `.xlsx` et `.xlsm` sont lus par `openpyxl`.
 
-**Décision** : le support de ces formats sera tranché en phase 1, avec votre accord, car il demande une dépendance supplémentaire. Phase 0 : `.xlsx` et `.xlsm` uniquement.
+**Le `.csv` est lu depuis le 8 décembre 2026, sans aucune dépendance** : `csv` et `io` de la bibliothèque standard. Règle appliquée : le séparateur et l'encodage sont mesurés puis **écrits dans le rapport avec leur raison**, jamais choisis en silence. Quand le fichier est entièrement ASCII, le rapport dit que le choix de l'encodage n'est pas décisif — c'est un doute montré, pas une décision cachée. Quand un encodage résiste, il tombe en `latin-1` et le dit, au lieu de remplacer les caractères fautifs.
+
+Un CSV ne porte aucun type : le rapport précise que les types du tableau sont déduits des valeurs, pas lus dans le fichier. Il n'a ni fusions ni feuille masquée : l'analyse reçoit une liste de fusions vide, ce qui est exact.
+
+`.xls` (format 97-2003) reste non lu : `openpyxl` ne le gère pas. Le support demande une dépendance (`python-calamine` recommandée, `xlrd` possible), donc votre accord, et l'installation attend qu'un fichier `.xls` réel apparaisse dans le corpus. L'inventaire le signale comme « non lu » au lieu de planter.
 
 ## 11. Gabarit de vérité terrain (T0.2)
 

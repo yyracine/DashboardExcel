@@ -18,6 +18,8 @@ Usage :
 from __future__ import annotations
 
 import argparse
+import csv
+import io
 import os
 import re
 import sys
@@ -42,11 +44,15 @@ except ImportError:
 # Constantes
 # --------------------------------------------------------------------------
 
-EXTENSIONS_LUES = {".xlsx", ".xlsm"}
+EXTENSIONS_LUES = {".xlsx", ".xlsm", ".csv"}
 EXTENSIONS_NON_LUES = {
     ".xls": "format 97-2003 : openpyxl ne le lit pas (dépendance à décider en phase 1)",
-    ".csv": "fichier texte : l'inventaire ne traite pas encore le CSV",
 }
+
+# Lecture du CSV : rien n'est choisi en silence. Chaque hypothèse est écrite
+# dans le rapport avec sa raison, et son incertitude quand il y en a une.
+SEPARATEURS_CANDIDATS = (";", ",", "\t", "|")
+LIGNES_ECHANTILLON = 50
 
 LIGNES_CANDIDATES_ENTETE = 25
 LIGNES_REGARD_DESSOUS = 50
@@ -653,16 +659,29 @@ def profiler_colonnes(
 # Analyse d'un classeur
 # --------------------------------------------------------------------------
 
-def analyser_feuille(ws) -> dict:
-    nb_colonnes = max(ws.max_column or 0, 1)
-    rows: list[list[Any]] = []
-    for ligne in ws.iter_rows(values_only=True):
-        ligne = list(ligne)[:nb_colonnes]
-        ligne += [None] * (nb_colonnes - len(ligne))
-        rows.append(ligne)
+def analyser_lignes(
+    rows: list[list[Any]],
+    nom: str,
+    etat: str,
+    dimensions: str,
+    plages: Sequence[Any],
+    nb_colonnes: int,
+    nb_lignes: int | None = None,
+) -> dict:
+    """Analyse commune aux classeurs et aux CSV.
+
+    Les lignes arrivent brutes et sans conversion : une seule chaîne de
+    diagnostic pour les deux formats, donc les mêmes pièges cherchés de la même
+    façon. Un CSV n'a ni fusion ni feuille masquée — on lui passe une liste de
+    fusions vide, ce qui est exact, pas une correction.
+    """
+    nb_colonnes = max(nb_colonnes, 1)
+    rows = [
+        list(ligne)[:nb_colonnes] + [None] * max(0, nb_colonnes - len(ligne))
+        for ligne in rows
+    ]
 
     vide = all(est_vide(v) for ligne in rows for v in ligne)
-    plages = list(ws.merged_cells.ranges)
     entete = None if vide else detecter_entete(rows, _lignes_avec_fusion_horizontale(plages))
     classement = classer_lignes(rows, entete)
     fusions = analyser_fusions(rows, plages, classement["fin_entete"])
@@ -671,17 +690,146 @@ def analyser_feuille(ws) -> dict:
     )
 
     return {
-        "nom": ws.title,
-        "etat": "masquée" if ws.sheet_state != "visible" else "visible",
-        "dimensions": ws.dimensions,
-        "nb_lignes": ws.max_row or 0,
-        "nb_colonnes": ws.max_column or 0,
+        "nom": nom,
+        "etat": etat,
+        "dimensions": dimensions,
+        "nb_lignes": nb_lignes if nb_lignes is not None else len(rows),
+        "nb_colonnes": nb_colonnes,
         "vide": vide,
         "entete": entete,
         "classement": classement,
         "fusions": fusions,
         "colonnes": colonnes,
     }
+
+
+def analyser_feuille(ws) -> dict:
+    nb_colonnes = max(ws.max_column or 0, 1)
+    rows = [list(ligne)[:nb_colonnes] for ligne in ws.iter_rows(values_only=True)]
+    return analyser_lignes(
+        rows,
+        nom=ws.title,
+        etat="masquée" if ws.sheet_state != "visible" else "visible",
+        dimensions=ws.dimensions,
+        plages=list(ws.merged_cells.ranges),
+        nb_colonnes=nb_colonnes,
+        nb_lignes=ws.max_row or 0,
+    )
+
+
+# --------------------------------------------------------------------------
+# Lecture du CSV (bibliothèque standard uniquement)
+# --------------------------------------------------------------------------
+
+def detecter_encodage(brut: bytes) -> tuple[str, str]:
+    """Propose un encodage et dit pourquoi, y compris quand c'est indécis."""
+    if brut.startswith(b"\xef\xbb\xbf"):
+        return "utf-8-sig", "marque d'ordre utf-8 (BOM) en tête de fichier"
+    if brut.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return "utf-16", "marque d'ordre utf-16 (BOM) en tête de fichier"
+
+    try:
+        brut.decode("utf-8")
+    except UnicodeDecodeError:
+        pass
+    else:
+        if all(octet < 128 for octet in brut):
+            return (
+                "utf-8",
+                "fichier entièrement ASCII : utf-8 et cp1252 donneraient le même "
+                "texte, le choix n'est donc pas décisif (utf-8 annoncé par défaut)",
+            )
+        return "utf-8", "suite d'octets valide en utf-8 : les accents se décodent sans erreur"
+
+    try:
+        brut.decode("cp1252")
+    except UnicodeDecodeError:
+        return (
+            "latin-1",
+            "octets invalides en utf-8 et en cp1252 : lecture en latin-1, seul encodage "
+            "qui accepte n'importe quel octet — à vérifier à la main",
+        )
+    return (
+        "cp1252",
+        "octets invalides en utf-8 mais valides en cp1252 : encodage habituel des "
+        "exports Excel en français",
+    )
+
+
+def detecter_separateur(lignes: Sequence[str]) -> tuple[str | None, str]:
+    """Choisit un séparateur en mesurant, et rend la mesure avec son choix."""
+    echantillon = [ligne for ligne in lignes if ligne.strip()][:LIGNES_ECHANTILLON]
+    if not echantillon:
+        return None, "fichier vide : aucun séparateur à proposer"
+
+    mesures: dict[str, tuple[float, int, int, int]] = {}
+    for candidat in SEPARATEURS_CANDIDATS:
+        comptes = [ligne.count(candidat) for ligne in echantillon]
+        presents = [compte for compte in comptes if compte > 0]
+        if not presents:
+            continue
+        regularite = len(presents) / len(echantillon)
+        occurrence, repetitions = Counter(presents).most_common(1)[0]
+        coherence = repetitions / len(presents)
+        mesures[candidat] = (regularite * coherence, occurrence, len(presents), len(echantillon))
+
+    if not mesures:
+        return (
+            None,
+            f"aucun séparateur constant parmi {', '.join(repr(s) for s in SEPARATEURS_CANDIDATS)} "
+            "n'apparaît : chaque ligne est lue comme une seule colonne",
+        )
+
+    candidat, (_, occurrence, presents, total) = max(mesures.items(), key=lambda x: x[1][0])
+    certitude = "irrégulier, à vérifier" if presents < total or occurrence < 1 else "régulier"
+    return (
+        candidat,
+        f"« {candidat} » retenu car présent sur {presents} ligne(s) sur {total}, "
+        f"{occurrence + 1} champ(s) par ligne ({certitude})",
+    )
+
+
+def lire_csv(chemin: Path) -> tuple[list[list[str]], list[str]]:
+    """Lit un CSV sans rien convertir, et explique comment il l'a lu."""
+    brut = chemin.read_bytes()
+    encodage, raison_encodage = detecter_encodage(brut)
+    try:
+        contenu = brut.decode(encodage)
+    except UnicodeDecodeError:
+        encodage = "latin-1"
+        contenu = brut.decode("latin-1")
+        raison_encodage = "les octets résistent à l'encodage annoncé : lecture en latin-1"
+
+    separateur, raison_separateur = detecter_separateur(contenu.splitlines())
+    if separateur is None:
+        rows = [[ligne] for ligne in contenu.splitlines()]
+    else:
+        rows = [list(ligne) for ligne in csv.reader(io.StringIO(contenu, newline=""), delimiter=separateur)]
+
+    notes = [
+        f"CSV : séparateur {raison_separateur}",
+        f"CSV : encodage « {encodage} » — {raison_encodage}",
+        "CSV : aucun type déclaré dans le fichier ; les types du tableau ci-dessous "
+        "sont déduits des valeurs, pas lus dans le fichier.",
+    ]
+    return rows, notes
+
+
+def analyser_csv(chemin: Path) -> tuple[list[dict], list[str]]:
+    rows, notes = lire_csv(chemin)
+    nb_colonnes = max((len(ligne) for ligne in rows), default=0)
+    dimensions = (
+        f"A1:{get_column_letter(max(nb_colonnes, 1))}{len(rows)}" if rows else "A1"
+    )
+    feuille = analyser_lignes(
+        rows,
+        nom="tableau",
+        etat="visible",
+        dimensions=dimensions,
+        plages=[],
+        nb_colonnes=nb_colonnes,
+    )
+    return [feuille], notes
 
 
 def analyser_fichier(chemin: Path, racine: Path) -> dict:
@@ -692,14 +840,19 @@ def analyser_fichier(chemin: Path, racine: Path) -> dict:
         "erreur": None,
         "feuilles": [],
         "duree": 0.0,
+        "csv": chemin.suffix.lower() == ".csv",
+        "lecture": [],
     }
     debut = time.perf_counter()
     try:
-        wb = openpyxl.load_workbook(chemin, data_only=True)
-        try:
-            resultat["feuilles"] = [analyser_feuille(ws) for ws in wb.worksheets]
-        finally:
-            wb.close()
+        if resultat["csv"]:
+            resultat["feuilles"], resultat["lecture"] = analyser_csv(chemin)
+        else:
+            wb = openpyxl.load_workbook(chemin, data_only=True)
+            try:
+                resultat["feuilles"] = [analyser_feuille(ws) for ws in wb.worksheets]
+            finally:
+                wb.close()
     except Exception as exc:  # l'erreur est affichée, jamais avalée
         resultat["erreur"] = f"{type(exc).__name__} : {exc}"
     resultat["duree"] = time.perf_counter() - debut
@@ -860,15 +1013,25 @@ def rapport_markdown(fichiers: list[dict], racine: Path) -> str:
             f"analysé en {fichier['duree']:.1f} s"
         )
         ajouter("")
+        for note in fichier.get("lecture") or []:
+            ajouter(f"- {note}")
+        if fichier.get("lecture"):
+            ajouter("")
         if fichier["erreur"]:
             ajouter(f"**Lecture impossible.** {fichier['erreur']}")
             ajouter("")
             continue
 
         for feuille in fichier["feuilles"]:
+            if fichier.get("csv"):
+                titre = f"Tableau — zone {feuille['dimensions']}"
+            else:
+                titre = (
+                    f"Feuille « {feuille['nom']} » — {feuille['etat']} — "
+                    f"zone {feuille['dimensions']}"
+                )
             ajouter(
-                f"### Feuille « {feuille['nom']} » — {feuille['etat']} — "
-                f"zone {feuille['dimensions']} "
+                f"### {titre} "
                 f"({nombre_lisible(feuille['nb_lignes'])} lignes × {feuille['nb_colonnes']} colonnes)"
             )
             ajouter("")
@@ -918,7 +1081,10 @@ def resume_terminal(fichiers: list[dict]) -> None:
         for feuille in fichier["feuilles"]:
             entete = feuille["entete"]
             etat = "visible" if feuille["etat"] == "visible" else feuille["etat"]
-            print(f"  feuille « {feuille['nom']} » ({etat}, {feuille['dimensions']})")
+            if fichier.get("csv"):
+                print(f"  tableau ({feuille['dimensions']})")
+            else:
+                print(f"  feuille « {feuille['nom']} » ({etat}, {feuille['dimensions']})")
             if feuille["vide"]:
                 print("    feuille vide")
                 continue
@@ -981,7 +1147,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 ignores.append(f"{chemin.name} — {EXTENSIONS_NON_LUES[suffixe]}")
 
     if not fichiers:
-        print("Aucun classeur .xlsx/.xlsm trouvé dans les dossiers demandés.")
+        print("Aucun fichier .xlsx, .xlsm ou .csv trouvé dans les dossiers demandés.")
         for ignore in ignores:
             print(f"  ignoré : {ignore}")
         return 2
@@ -993,7 +1159,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 1 for c in dossier.iterdir()
                 if c.is_file() and c.suffix.lower() in EXTENSIONS_LUES
             )
-            print(f"  dossier : {dossier} ({nb} classeur(s))")
+            print(f"  dossier : {dossier} ({nb} fichier(s) analysable(s))")
     resume_terminal(fichiers)
 
     if ignores:
@@ -1018,7 +1184,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     print()
     print(
-        f"{len(fichiers)} classeur(s), {total_alertes} alerte(s) — "
+        f"{len(fichiers)} fichier(s), {total_alertes} alerte(s) — "
         f"rapport écrit dans {sortie}"
     )
     return 0

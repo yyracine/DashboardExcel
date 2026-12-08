@@ -23,10 +23,9 @@ KIT = RACINE / "corpus" / "phase-0" / "kit-de-depart"
 REELS = RACINE / "corpus" / "phase-0" / "fichiers-utilisateur"
 GABARITS = RACINE / "tests" / "verite-terrain"
 
-EXTENSIONS_LUES = {".xlsx", ".xlsm"}
+EXTENSIONS_LUES = {".xlsx", ".xlsm", ".csv"}
 EXTENSIONS_NON_LUES = {
     ".xls": "openpyxl ne lit pas le format 97-2003",
-    ".csv": "l'inventaire ne traite pas encore le CSV",
 }
 
 # Le message de démarrage demande 15 fichiers au total, dont au moins 5 réels

@@ -315,5 +315,87 @@ class TestAucunCodeDuProduitNeLitLeKit(unittest.TestCase):
         self.assertEqual(coupables, [], msg="\n".join(coupables))
 
 
+# --------------------------------------------------------------------------
+# Lecture du CSV
+# --------------------------------------------------------------------------
+
+class TestLectureCsv(unittest.TestCase):
+    """Un CSV est lu sans dépendance, et son séparateur comme son encodage sont
+    affichés au lieu d'être décidés en silence."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dossier_temporaire = tempfile.TemporaryDirectory()
+        base = Path(cls.dossier_temporaire.name)
+
+        # Virgule + utf-8, avec des accents qui rendent l'encodage décisif.
+        (base / "a-utf8-virgule.csv").write_bytes(
+            "Date,Client,Montant\n"
+            "05/01/2026,Élodie,12.50\n"
+            "06/01/2026,Durand,40.00\n".encode("utf-8")
+        )
+        # Point-virgule + cp1252, comme un export Excel français.
+        (base / "b-cp1252-point-virgule.csv").write_bytes(
+            "Date;Ville;Montant\n"
+            "05/01/2026;Nîmes;12,50\n"
+            "06/01/2026;Besançon;40,00\n".encode("cp1252")
+        )
+        # Purement ASCII : l'encodage n'est pas décisif, le rapport doit le dire.
+        (base / "c-ascii.csv").write_bytes(b"Nom,Quantite\nChaise,3\nTable,1\n")
+
+        sortie = base / "rapport.md"
+        cls.execution = subprocess.run(
+            [
+                sys.executable,
+                str(RACINE / "scripts" / "inventaire.py"),
+                "--dossier",
+                str(base),
+                "--sortie",
+                str(sortie),
+            ],
+            cwd=str(RACINE),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=dict(os.environ, PYTHONIOENCODING="utf-8"),
+            timeout=120,
+        )
+        cls.rapport = sortie.read_text(encoding="utf-8") if sortie.exists() else ""
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.dossier_temporaire.cleanup()
+
+    def section(self, nom: str) -> str:
+        return section_du_rapport(self.rapport, nom)
+
+    def test_les_trois_csv_sont_lus_sans_erreur(self):
+        self.assertEqual(
+            self.execution.returncode,
+            0,
+            msg=f"Sortie d'erreur :\n{self.execution.stderr[-3000:]}",
+        )
+        for nom in ("a-utf8-virgule.csv", "b-cp1252-point-virgule.csv", "c-ascii.csv"):
+            self.assertIn(nom, self.rapport)
+
+    def test_separateur_virgule_detecte(self):
+        self.assertIn("séparateur « , »", self.section("a-utf8-virgule.csv"))
+
+    def test_encodage_utf8_detecte(self):
+        self.assertIn("encodage « utf-8 »", self.section("a-utf8-virgule.csv"))
+
+    def test_point_virgule_et_cp1252_detectes(self):
+        section = self.section("b-cp1252-point-virgule.csv")
+        self.assertIn("séparateur « ; »", section)
+        self.assertIn("encodage « cp1252 »", section)
+
+    def test_ascii_signale_que_l_encodage_n_est_pas_decisif(self):
+        self.assertIn("le choix n'est donc pas décisif", self.section("c-ascii.csv"))
+
+    def test_les_types_sont_annonces_comme_deduits(self):
+        self.assertIn("aucun type déclaré", self.section("a-utf8-virgule.csv"))
+
+
 if __name__ == "__main__":
     unittest.main()

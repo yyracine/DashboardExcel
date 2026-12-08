@@ -910,6 +910,13 @@ class TestFichierNonLuSignale(unittest.TestCase):
         specification.loader.exec_module(module)
         return module
 
+    def test_une_fiche_markdown_n_est_pas_un_fichier_inattendu(self):
+        # Les fiches vivent à côté des classeurs : ce sont des documents, pas
+        # des données, et le contrôle d'état ne doit pas les signaler.
+        (self.base / "PANNES.md").write_text("# fiche", encoding="utf-8")
+        module = self.module_etat()
+        self.assertEqual(module.autres_fichiers(self.base), [])
+
     def test_un_xls_depose_est_nomme_et_pas_compte(self):
         module = self.module_etat()
         non_lus = [f.name for f in module.fichiers_non_lus(self.base)]

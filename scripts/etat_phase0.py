@@ -69,7 +69,7 @@ def autres_fichiers(dossier: Path) -> list[Path]:
         if f.is_file()
         and not est_verrou_excel(f)
         and f.suffix.lower() not in connus
-        and f.name != "LISEZ-MOI.md"
+        and f.suffix.lower() != ".md"
         and not f.name.startswith(".")
     )
 

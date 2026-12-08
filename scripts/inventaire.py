@@ -969,10 +969,27 @@ def _positions_formules(chemin: Path) -> dict[str, set[tuple[int, int]]]:
     return positions
 
 
-def analyser_fichier(chemin: Path, racine: Path) -> dict:
+def chemin_affiche(chemin: Path, racine: Path, dossier: Path) -> str:
+    """Nom affichable d'un fichier : jamais un chemin absolu de la machine.
+
+    Un dossier analysé peut être hors du dépôt (fichier déposé ailleurs, dossier
+    temporaire) : `str(chemin)` y écrirait le nom d'utilisateur et l'arborescence
+    de la machine dans un rapport destiné à être lu ailleurs. On préfère le
+    chemin relatif au dépôt, sinon au dossier analysé, sinon le nom du fichier.
+    Les trois se retrouvent depuis le dossier analysé, sans rien inventer.
+    """
+    for base in (racine, dossier):
+        try:
+            return chemin.relative_to(base).as_posix()
+        except ValueError:
+            continue
+    return chemin.name
+
+
+def analyser_fichier(chemin: Path, racine: Path, dossier: Path) -> dict:
     resultat = {
         "chemin": chemin,
-        "affiche": chemin.relative_to(racine).as_posix() if chemin.is_relative_to(racine) else str(chemin),
+        "affiche": chemin_affiche(chemin, racine, dossier),
         "taille": chemin.stat().st_size,
         "erreur": None,
         "feuilles": [],
@@ -1343,7 +1360,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 continue
             suffixe = chemin.suffix.lower()
             if suffixe in EXTENSIONS_LUES:
-                fichiers.append(analyser_fichier(chemin, racine))
+                fichiers.append(analyser_fichier(chemin, racine, dossier))
             elif suffixe in EXTENSIONS_NON_LUES:
                 ignores.append(f"{chemin.name} — {EXTENSIONS_NON_LUES[suffixe]}")
 

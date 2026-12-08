@@ -221,3 +221,19 @@ Excel pour Mac comptait les dates depuis le 1er janvier 1904 ; le classeur le d�
 **Décision** : troisième option. Le drapeau est lu par `openpyxl` (`wb.epoch`), donc les dates du rapport sont celles du classeur. Une alerte au niveau du fichier — pas de la feuille, le choix appartient au classeur — dit que les dates partent de 1904, que l'écart est de 1 462 jours (quatre ans), et que toute copie, tout export ou tout outil qui ignore le drapeau les décalera sans erreur visible. Elle apparaît dans la section du fichier, dans la sortie terminal et dans le compte d'alertes.
 
 **Conséquence assumée** : aucun classeur du kit n'est en 1904, donc l'alerte n'y apparaît pas. Le test la vérifie sur un classeur fabriqué : le drapeau est injecté dans `xl/workbook.xml` (`<workbookPr date1904="1" />`), exactement comme un fichier Mac le porte, et un classeur identique sans le drapeau sert de témoin pour vérifier que le signal n'est pas permanent.
+
+## 21. Le rapport ne recopie aucun chemin absolu
+
+Un fichier déposé hors du dépôt (dossier temporaire, dossier de travail) faisait écrire dans le rapport son chemin complet : `C:\Users\PC\AppData\Local\Temp\…`. C'est le nom d'utilisateur et l'arborescence de la machine dans un document destiné à être relu, transmis ou collé dans un ticket.
+
+**Options**
+
+| Option | Conséquence |
+|---|---|
+| Garder le chemin absolu | Le rapport est exact, mais il décrit la machine et ne peut plus être partagé tel quel. |
+| N'afficher que le nom du fichier | Rien de la machine ne sort ; deux fichiers homonymes venus de dossiers différents deviennent indiscernables. |
+| Chemin relatif au dépôt, sinon au dossier analysé, sinon nom | Rien de la machine ne sort, et le fichier reste situé par rapport à ce qui a été demandé. |
+
+**Décision** : troisième option, dans cet ordre de préférence. Le dossier analysé étant celui que la personne a nommé elle-même, un chemin relatif à lui reste vérifiable sans rien révéler de plus. Aucun chemin absolu n'est écrit dans le rapport, y compris pour un dossier hors dépôt.
+
+**Conséquence** : la ligne d'en-tête de section peut afficher le seul nom du fichier quand il est à la racine du dossier analysé ; c'est redondant avec le titre, pas faux. Le test fabrique un dossier temporaire hors dépôt et vérifie qu'aucun chemin absolu, aucune lettre de lecteur et aucune racine personnelle n'apparaissent dans le rapport, tout en gardant le fichier identifiable.

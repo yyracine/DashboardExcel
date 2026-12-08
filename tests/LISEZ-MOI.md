@@ -20,6 +20,7 @@ rien, n'ouvre aucun port et ne se connecte à rien.
 | `TestLectureCsv` | Séparateur et encodage CSV mesurés et écrits avec leur raison, séparateurs entre guillemets non comptés, et lignes de largeurs différentes jamais annoncées « régulières ». |
 | `TestFormulesSansValeurCalculee` | Sur un classeur fabriqué : une formule sans valeur enregistrée est signalée avec ses coordonnées, la colonne n'est pas annoncée vide, une formule déjà calculée n'est pas signalée, et la complétude ne porte que sur les valeurs connues. |
 | `TestSystemeDeDates1904` | Sur un classeur fabriqué portant `date1904="1"` : le rapport signale le système de dates 1904, l'écart de 1 462 jours et l'absence d'erreur visible ; un classeur identique sans le drapeau n'est pas signalé. |
+| `TestAucunCheminAbsoluDansLeRapport` | Sur un dossier temporaire hors dépôt : le rapport ne contient ni le chemin absolu du dossier, ni lettre de lecteur, ni racine personnelle, et le fichier reste identifiable par son nom. |
 
 ## Ce qu'elle ne vérifie pas
 

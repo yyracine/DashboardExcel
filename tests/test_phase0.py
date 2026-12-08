@@ -619,5 +619,74 @@ class TestSystemeDeDates1904(unittest.TestCase):
         self.assertNotIn("1904", self.section("dates-1900.xlsx"))
 
 
+class TestAucunCheminAbsoluDansLeRapport(unittest.TestCase):
+    """Un rapport se partage : il ne doit pas décrire la machine.
+
+    Le dossier analysé est ici hors du dépôt, cas où le rapport recopiait le
+    chemin complet (`C:\\Users\\...`) : nom d'utilisateur, arborescence et
+    lettre de lecteur partaient dans un document destiné à être relu ailleurs.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        from openpyxl import Workbook
+
+        cls.dossier_temporaire = tempfile.TemporaryDirectory()
+        parent = Path(cls.dossier_temporaire.name)
+        depot = parent / "depot-hors-depot"
+        depot.mkdir()
+
+        classeur = Workbook()
+        feuille = classeur.active
+        feuille.title = "Ventes"
+        feuille.append(["Date", "Montant"])
+        feuille.append([datetime.date(2026, 1, 5), 10])
+        classeur.save(depot / "hors-depot.xlsx")
+
+        sortie = parent / "rapport.md"
+        cls.execution = subprocess.run(
+            [
+                sys.executable,
+                str(RACINE / "scripts" / "inventaire.py"),
+                "--dossier",
+                str(depot),
+                "--sortie",
+                str(sortie),
+            ],
+            cwd=str(RACINE),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=dict(os.environ, PYTHONIOENCODING="utf-8"),
+            timeout=120,
+        )
+        cls.rapport = sortie.read_text(encoding="utf-8") if sortie.exists() else ""
+        cls.depot = depot
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.dossier_temporaire.cleanup()
+
+    def test_le_rapport_est_ecrit(self):
+        self.assertEqual(
+            self.execution.returncode,
+            0,
+            msg=f"Sortie d'erreur :\n{self.execution.stderr[-3000:]}",
+        )
+        self.assertIn("## hors-depot.xlsx", self.rapport)
+
+    def test_aucun_chemin_absolu_du_dossier_analyse(self):
+        self.assertNotIn(str(self.depot), self.rapport)
+
+    def test_aucune_lettre_de_lecteur_ni_racine_unix(self):
+        # `C:\`, `D:/`, etc. et les chemins POSIX absolus d'un dossier personnel.
+        self.assertNotRegex(self.rapport, r"[A-Za-z]:[\\/]")
+        self.assertNotRegex(self.rapport, r"(^|[\s`(])/(home|Users|tmp)/")
+
+    def test_le_fichier_reste_identifiable(self):
+        self.assertIn("`hors-depot.xlsx` —", self.rapport)
+
+
 if __name__ == "__main__":
     unittest.main()

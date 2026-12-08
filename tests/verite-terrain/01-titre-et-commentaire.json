@@ -1,0 +1,16 @@
+{
+  "_note": "Gabarit de vérité terrain (T0.2) — à remplir par vous, à la main, avant d'ouvrir corpus/phase-0/kit-de-depart/fiches/01-titre-et-commentaire.md. Un null signifie « pas encore rempli ». Les clés qui commencent par _ sont des commentaires.",
+  "fichier": "01-titre-et-commentaire.xlsx",
+  "redige_par": null,
+  "redige_le": null,
+  "feuille": null,
+  "ligne_entete": null,
+  "premiere_ligne_donnees": null,
+  "derniere_ligne_donnees": null,
+  "colonnes": [],
+  "lignes_a_exclure": [],
+  "commentaires": null,
+  "_colonnes_note": "Une entrée par colonne exploitable, dans l'ordre du classeur : {\"lettre\": \"B\", \"intitule\": \"…\", \"type\": \"texte|date|entier|décimal|pourcentage|booléen|inconnu\", \"utiliser\": \"oui|non|à demander\"}.",
+  "_lignes_note": "Une entrée par ligne à écarter : {\"ligne\": 20, \"raison\": \"…\"}. Tableau vide = aucune ligne à exclure.",
+  "_ordre": "1. ouvrir le classeur ; 2. remplir ce fichier ; 3. seulement ensuite lire la fiche ; 4. noter les écarts dans commentaires."
+}

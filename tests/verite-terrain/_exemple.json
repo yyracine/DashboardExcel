@@ -1,0 +1,43 @@
+{
+  "_note": "EXEMPLE. Ce gabarit est rempli, mais il porte sur un classeur imaginaire : il ne donne la réponse d'aucun des trois fichiers à remplir. Les clés qui commencent par _ sont des commentaires, le produit ne les lit pas.",
+  "fichier": "exemple-imaginaire.xlsx",
+  "redige_par": "personne — ceci est un exemple",
+  "redige_le": "2026-12-08",
+  "feuille": "Commandes",
+  "ligne_entete": 3,
+  "premiere_ligne_donnees": 4,
+  "derniere_ligne_donnees": 9,
+  "colonnes": [
+    {
+      "lettre": "A",
+      "intitule": "Date de commande",
+      "type": "date",
+      "utiliser": "oui"
+    },
+    {
+      "lettre": "B",
+      "intitule": "Ville",
+      "type": "texte",
+      "utiliser": "oui"
+    },
+    {
+      "lettre": "C",
+      "intitule": "Montant",
+      "type": "décimal",
+      "utiliser": "oui"
+    },
+    {
+      "lettre": "D",
+      "intitule": "Remarque",
+      "type": "texte",
+      "utiliser": "à demander"
+    }
+  ],
+  "lignes_a_exclure": [
+    {
+      "ligne": 10,
+      "raison": "ligne « Total » qui referme le tableau"
+    }
+  ],
+  "commentaires": "Exemple d'écriture. Sur un vrai fichier, j'écrirais ici ce qui m'a fait hésiter : une colonne D très vide, deux dates au format américain, une ligne vide au milieu du tableau."
+}

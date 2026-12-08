@@ -40,6 +40,47 @@ h1 {
   border: 1px solid #e2e5ea;
   border-radius: 10px;
   padding: 1.5rem 1.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.carte h2 {
+  margin: 0 0 1rem;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.carte-ok {
+  border-color: #b7dfc2;
+}
+
+.carte-alerte {
+  border-color: #e3b8b8;
+  background: #fdf7f7;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0 0 1rem;
+}
+
+dt {
+  color: #5b6472;
+}
+
+dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.raison {
+  color: #7a2f2f;
+}
+
+.adresse {
+  color: #5b6472;
+  font-size: 0.9rem;
 }
 
 .carte p {

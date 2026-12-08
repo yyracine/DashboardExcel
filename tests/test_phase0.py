@@ -1,0 +1,304 @@
+#!/usr/bin/env python3
+"""Tests de la phase 0 — tâche T0.7.
+
+Une seule commande, aucune dépendance en plus (bibliothèque standard) :
+
+    .venv/Scripts/python -m unittest discover -s tests -v
+
+Ce qui est vérifié :
+  1. `/health` répond 200 et renvoie exactement les trois champs attendus.
+     L'application est appelée directement (interface ASGI), sans ouvrir de
+     port : le test ne dépend ni d'un serveur déjà lancé ni d'un réseau.
+  2. L'inventaire, passé sur les dix fichiers du kit, retrouve les pièges
+     documentés dans les fiches, et ne modifie aucun fichier du kit.
+  3. Aucun fichier du produit ne contient de chemin vers le kit.
+
+Ce qui n'est pas vérifié ici : la page web (aucun navigateur n'est piloté),
+et tout ce qui relève des phases 1 à 5.
+
+Conformité à la règle 1 du message de démarrage : un test a le droit de lire
+les fiches et le manifeste. Les attendus sont néanmoins écrits ici, en clair,
+plutôt qu'importés du manifeste : une modification du kit ne peut donc pas
+rendre le test complice d'une erreur.
+"""
+
+from __future__ import annotations
+
+import ast
+import asyncio
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+RACINE = Path(__file__).resolve().parents[1]
+KIT = RACINE / "corpus" / "phase-0" / "kit-de-depart"
+
+if str(RACINE) not in sys.path:
+    sys.path.insert(0, str(RACINE))
+
+
+# --------------------------------------------------------------------------
+# Appel de l'application sans ouvrir de port (aucune dépendance en plus)
+# --------------------------------------------------------------------------
+
+def appeler_api(chemin: str, methode: str = "GET") -> tuple[int, dict]:
+    from backend.app.main import app
+
+    messages: list[dict] = []
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        messages.append(message)
+
+    portee = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.3"},
+        "http_version": "1.1",
+        "method": methode,
+        "scheme": "http",
+        "path": chemin,
+        "raw_path": chemin.encode("ascii"),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(b"host", b"127.0.0.1:8000")],
+        "client": ("127.0.0.1", 51234),
+        "server": ("127.0.0.1", 8000),
+    }
+
+    asyncio.run(app(portee, receive, send))
+
+    debut = next((m for m in messages if m["type"] == "http.response.start"), None)
+    corps = b"".join(
+        m.get("body", b"") for m in messages if m["type"] == "http.response.body"
+    )
+    statut = debut["status"] if debut else 0
+    return statut, json.loads(corps or b"null")
+
+
+class TestPointDeControle(unittest.TestCase):
+    """T0.4 / T0.5 : le serveur dit qu'il va bien, et seulement cela."""
+
+    def test_health_repond_200(self):
+        statut, _ = appeler_api("/health")
+        self.assertEqual(statut, 200)
+
+    def test_health_renvoie_les_trois_champs_attendus(self):
+        _, corps = appeler_api("/health")
+        self.assertEqual(
+            corps,
+            {"statut": "ok", "service": "dashboard-excel-api", "version": "0.1.0"},
+        )
+
+    def test_health_ne_divulgue_aucun_chemin(self):
+        """Une réponse HTTP, même locale, ne doit pas décrire la machine.
+
+        On regarde les valeurs, pas la sérialisation JSON (ses deux-points et
+        ses guillemets sont de la syntaxe, pas une fuite).
+        """
+        _, corps = appeler_api("/health")
+        for cle, valeur in corps.items():
+            for interdit in ("\\", "/", ":"):
+                self.assertNotIn(
+                    interdit, str(valeur), msg=f"Le champ « {cle} » décrit un chemin."
+                )
+
+
+# --------------------------------------------------------------------------
+# Inventaire : les pièges du kit doivent être retrouvés
+# --------------------------------------------------------------------------
+
+def empreintes(dossier: Path) -> dict[str, str]:
+    resultat = {}
+    for fichier in sorted(dossier.rglob("*")):
+        if fichier.is_file():
+            resultat[str(fichier.relative_to(dossier))] = hashlib.sha256(
+                fichier.read_bytes()
+            ).hexdigest()
+    return resultat
+
+
+def section_du_rapport(rapport: str, nom_fichier: str) -> str:
+    """Extrait la partie du rapport consacrée à un fichier."""
+    marqueur = f"## {nom_fichier}"
+    debut = rapport.find(marqueur)
+    if debut == -1:
+        raise AssertionError(f"Aucune section « {nom_fichier} » dans le rapport.")
+    suivant = rapport.find("\n## ", debut + len(marqueur))
+    return rapport[debut : suivant if suivant != -1 else len(rapport)]
+
+
+class TestInventaireSurLeKit(unittest.TestCase):
+    """T0.6 : le diagnostic retrouve les cinq pièges, sans rien corriger."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.avant = empreintes(KIT)
+        cls.dossier_temporaire = tempfile.TemporaryDirectory()
+        sortie = Path(cls.dossier_temporaire.name) / "inventaire.md"
+
+        environnement = dict(os.environ, PYTHONIOENCODING="utf-8")
+        cls.execution = subprocess.run(
+            [
+                sys.executable,
+                str(RACINE / "scripts" / "inventaire.py"),
+                "--dossier",
+                str(KIT),
+                "--sortie",
+                str(sortie),
+            ],
+            cwd=str(RACINE),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=environnement,
+            timeout=300,
+        )
+        cls.rapport = sortie.read_text(encoding="utf-8") if sortie.exists() else ""
+        cls.apres = empreintes(KIT)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.dossier_temporaire.cleanup()
+
+    def test_inventaire_se_termine_sans_erreur(self):
+        self.assertEqual(
+            self.execution.returncode,
+            0,
+            msg=f"Sortie d'erreur :\n{self.execution.stderr[-3000:]}",
+        )
+        self.assertTrue(self.rapport, "Le rapport n'a pas été écrit.")
+
+    def test_kit_01_entete_en_ligne_6_et_ligne_total(self):
+        section = section_du_rapport(self.rapport, "01-titre-et-commentaire.xlsx")
+        self.assertIn("en-tête ligne 6 (fiable)", section)
+        self.assertIn("1 vide(s)", section)
+        self.assertIn("1 total/sous-total", section)
+        self.assertIn("« TOTAL »", section)
+
+    def test_kit_02_quatre_regions_sur_douze_cellules(self):
+        section = section_du_rapport(self.rapport, "02-cellules-fusionnees.xlsx")
+        self.assertIn("4 valeur(s) distincte(s) après dépliage", section)
+        self.assertIn("deux niveaux", section)
+        self.assertIn("12 lignes retenues", section)
+
+    def test_kit_06_trois_sous_totaux_et_entete_repete(self):
+        section = section_du_rapport(self.rapport, "06-sous-totaux-au-milieu.xlsx")
+        for attendu in ("7 « Sous-total Nord »", "14 « Sous-total Sud »", "21 « Sous-total Est »"):
+            self.assertIn(attendu, section)
+        self.assertIn("29 « TOTAL GÉNÉRAL »", section)
+        self.assertIn("ligne(s) 23", section)
+
+    def test_kit_07_feuille_masquee(self):
+        section = section_du_rapport(self.rapport, "07-plusieurs-feuilles.xlsx")
+        self.assertIn("Référentiel » — masquée", section)
+
+    def test_kit_10_gros_volume(self):
+        section = section_du_rapport(self.rapport, "10-gros-volume.xlsx")
+        self.assertIn("49 999", section)
+
+    def test_inventaire_ne_modifie_aucun_fichier_du_kit(self):
+        self.assertEqual(
+            self.avant,
+            self.apres,
+            msg="Le kit a changé : l'inventaire ne doit jamais écrire dans le dossier analysé.",
+        )
+
+
+# --------------------------------------------------------------------------
+# Le produit ignore le kit
+# --------------------------------------------------------------------------
+
+def chaines_de_code_python(fichier: Path) -> list[str]:
+    """Chaînes d'un module Python, docstrings exclues.
+
+    Une phrase de documentation n'est pas une lecture : le produit a le droit
+    d'expliquer qu'il ne lit pas le kit. Une chaîne utilisée par le code, elle,
+    est une vraie utilisation.
+    """
+    arbre = ast.parse(fichier.read_text(encoding="utf-8", errors="replace"))
+    docstrings: set[int] = set()
+    for noeud in ast.walk(arbre):
+        corps = getattr(noeud, "body", None)
+        if (
+            isinstance(noeud, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+            and corps
+            and isinstance(corps[0], ast.Expr)
+            and isinstance(corps[0].value, ast.Constant)
+            and isinstance(corps[0].value.value, str)
+        ):
+            docstrings.add(id(corps[0].value))
+    return [
+        noeud.value
+        for noeud in ast.walk(arbre)
+        if isinstance(noeud, ast.Constant)
+        and isinstance(noeud.value, str)
+        and id(noeud) not in docstrings
+    ]
+
+
+def texte_sans_commentaires(fichier: Path) -> str:
+    """Contenu d'un fichier non-Python, commentaires retirés."""
+    source = fichier.read_text(encoding="utf-8", errors="replace")
+    source = re.sub(r"/\*.*?\*/", "", source, flags=re.S)
+    return re.sub(r"(?m)//.*$", "", source)
+
+
+class TestAucunCodeDuProduitNeLitLeKit(unittest.TestCase):
+    """Règle 1 : le produit analyse les classeurs, il ne lit pas les réponses.
+
+    On cherche des chemins dans le CODE, jamais dans la documentation : le
+    mode d'emploi de l'inventaire cite `kit-de-depart` en exemple, ce qui est
+    une phrase, pas une lecture. Un vrai lien vers le kit demanderait le chemin
+    dans une chaîne exécutée.
+    """
+
+    INTERDITS = ("kit-de-depart", "manifeste.json", "README.md", "fiches/", "fiches\\")
+    DOSSIERS_DU_PRODUIT = ("backend", "frontend/app", "scripts")
+
+    def fichiers_du_produit(self) -> list[Path]:
+        trouves: list[Path] = []
+        for dossier in self.DOSSIERS_DU_PRODUIT:
+            racine = RACINE / dossier
+            if not racine.exists():
+                continue
+            for fichier in racine.rglob("*"):
+                if not fichier.is_file():
+                    continue
+                if any(part in {"node_modules", "__pycache__", ".next"} for part in fichier.parts):
+                    continue
+                if fichier.suffix.lower() not in {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".json", ".css"}:
+                    continue
+                trouves.append(fichier)
+        return trouves
+
+    def test_le_balayage_couvre_bien_des_fichiers(self):
+        """Un balayage qui ne trouve aucun fichier ne prouve rien."""
+        self.assertGreater(len(self.fichiers_du_produit()), 5)
+
+    def test_aucune_reference_au_kit(self):
+        coupables = []
+        for fichier in self.fichiers_du_produit():
+            if fichier.suffix == ".py":
+                textes = chaines_de_code_python(fichier)
+            else:
+                textes = [texte_sans_commentaires(fichier)]
+
+            for texte in textes:
+                for interdit in self.INTERDITS:
+                    if interdit in texte:
+                        coupables.append(f"{fichier.relative_to(RACINE)} contient « {interdit} »")
+
+        self.assertEqual(coupables, [], msg="\n".join(coupables))
+
+
+if __name__ == "__main__":
+    unittest.main()

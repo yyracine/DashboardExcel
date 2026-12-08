@@ -80,4 +80,30 @@ La spécification (P1, §7) autorise un modèle de langage pour trois usages (pr
 
 ## 11. Gabarit de vérité terrain (T0.2)
 
-Le JSON n'accepte pas de commentaires. Le gabarit utilisera une clé `_note` pour les explications, et un fichier `LISEZ-MOI.md` à côté pour l'exemple commenté.
+Le JSON n'accepte pas de commentaires.
+
+**Décision** : les clés qui commencent par `_` sont des commentaires (`_note`, `_colonnes_note`…). Le gabarit est en place dans `tests/verite-terrain/` : un `LISEZ-MOI.md` qui explique l'exercice et l'ordre (remplir avant de lire la fiche), un `_exemple.json` entièrement rempli mais portant sur un classeur **imaginaire** — un exemple pris sur le `01`, le `05` ou le `06` aurait soufflé la réponse — et les trois gabarits vides `01`, `05`, `06`, sans aucune valeur préremplie.
+
+## 12. La page appelle le serveur (T0.5)
+
+**Décision** : l'adresse de l'API n'est pas écrite en dur dans la page. Elle vient de `DASHBOARD_API_URL`, avec `http://127.0.0.1:8000` par défaut, ce qui reste cohérent avec la décision 5 (aucun chemin figé).
+
+L'appel est fait par le serveur Next, pas par le navigateur : `cache: "no-store"` et `dynamic = "force-dynamic"`. Sans le second, Next figerait la réponse du serveur à la construction et servirait ensuite un état périmé — c'est exactement le genre de chiffre inventé que le projet s'interdit.
+
+**Si le serveur ne répond pas, la page l'affiche** (raison de l'échec, adresse interrogée, commande pour démarrer le backend). Elle n'affiche jamais « ok » par défaut.
+
+## 13. Le test automatisé (T0.7)
+
+**Commande unique** : `.venv/Scripts/python -m unittest discover -s tests -v`
+
+**Décision** : bibliothèque standard seulement (`unittest`, `subprocess`). Pas de `pytest`, pas de `httpx` : le `.venv` n'en contient aucun, et en ajouter un violerait la règle « pas de dépendance sans accord ». `/health` est donc appelé directement à travers l'interface ASGI, sans ouvrir de port.
+
+Ce qu'il vérifie :
+
+1. `/health` répond 200 avec exactement `statut`, `service`, `version`, et la réponse ne contient aucun chemin de la machine.
+2. Passé sur les dix fichiers du kit, l'inventaire retrouve les cinq pièges documentés, et les empreintes SHA-256 des fichiers du kit sont identiques avant et après (l'inventaire n'écrit jamais dans le dossier analysé).
+3. Aucun fichier de `backend/`, `frontend/app/` ou `scripts/` ne contient un chemin vers le kit.
+
+Les attendus sont écrits dans le test, pas importés du `manifeste.json` : le test a le droit de lire les fiches (règle 1 du message), mais s'il recopiait le manifeste, une erreur du kit rendrait le test complice de cette erreur.
+
+Ce qu'il ne fait pas, et qui reste vérifié à la main : la page web (aucun navigateur n'est piloté par le test).

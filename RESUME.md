@@ -2,7 +2,7 @@
 
 *Lu au début de chaque session, réécrit à la fin de chaque session. Voir `AGENT.md` §8. Toute valeur ci-dessous a été observée, pas supposée.*
 
-**Dernière mise à jour : 9 décembre 2026** — dernier commit poussé : `a7a2f5e` (`main`, CI verte, run 48146339203).
+**Dernière mise à jour : 9 décembre 2026** — dernier commit poussé : `9a8b647` (`main`, CI verte, run 48358109004).
 
 ---
 
@@ -109,7 +109,7 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 | 08/12/2026 | `scripts/comparer_verite_terrain.py` + `DECISIONS.md` §28 : commit `7ef20dc`, CI verte. |
 | 08/12/2026 | 7 tests pour le script de comparaison : commit `a5198e3`, CI verte (run 48144743484). |
 | 09/12/2026 | Procédure de conversion `.xls` → `.xlsx` écrite dans `corpus/phase-0/fichiers-utilisateur/LISEZ-MOI.md` : commit `a7a2f5e`, CI verte (run 48146339203). |
-| 09/12/2026 | Création de `AGENT.md` et `RESUME.md`. **Non commité à ce stade.** |
+| 09/12/2026 | Création de `AGENT.md` et `RESUME.md` : commit `9a8b647`, CI verte (run 48358109004). |
 
 ## 8. Prochaine action
 

@@ -17,7 +17,7 @@ La règle de fond, dite « l'application n'invente rien » :
 - une erreur se voit, avec sa cause ;
 - 100 % local, sans compte, sans service externe.
 
-Le projet est découpé en phases. **Nous sommes en phase 0** : le socle technique et le corpus de test, pas encore de lecture de données.
+Le projet est découpé en phases. **La phase 0 est close** (voir §5) : le socle technique et le corpus de test sont en place. La phase 1, la lecture des données, peut commencer.
 
 ## 2. Ce qui existe aujourd'hui
 
@@ -36,11 +36,11 @@ Le projet est découpé en phases. **Nous sommes en phase 0** : le socle techniq
 ## 3. Le corpus
 
 - **Kit de départ : 10 classeurs sur 10**, intouchables, vérifiés par empreinte.
-- **Fichiers réels : 4 lisibles sur 5 demandés.** Déposés dans `corpus/phase-0/fichiers-utilisateur/` : `MASSE SALARIALE.xlsx`, `MENAGER POUR TCD-.xlsx`, `PANNES.xlsx`, `VentesAgence.xlsx` — chacun avec sa fiche `.md` (le piège du fichier et ce que l'application devrait répondre).
-- **`SALARIES POUR TCD-.xls` : déposé, non lu.** Vrai format 97-2003 (signature OLE2), que `openpyxl` ne lit pas. Il est nommé dans le contrôle d'état, jamais compté (décision 26). La procédure de conversion est dans `corpus/phase-0/fichiers-utilisateur/LISEZ-MOI.md`.
+- **Fichiers réels : 5 lisibles sur 5 demandés.** Déposés dans `corpus/phase-0/fichiers-utilisateur/` : `MASSE SALARIALE.xlsx`, `MENAGER POUR TCD-.xlsx`, `PANNES.xlsx`, `VentesAgence.xlsx`, `SALARIES POUR TCD-.xlsx` — chacun avec sa fiche `.md` (le piège du fichier et ce que l'application devrait répondre).
+- **`SALARIES POUR TCD-.xls` est devenu `.xlsx`** : l'utilisateur l'a converti depuis Excel (procédure dans `LISEZ-MOI.md`). La phase 0 ne compte plus de fichier non lu.
 - Les classeurs réels ne sont **jamais versionnés** : `.gitignore` n'autorise que les `.md` dans ce dossier (décision 15).
 
-Pièges mesurés sur les fichiers réels : MASSE SALARIALE 15 lignes avec en-tête ligne 2 ; MENAGER 14 lignes ; PANNES 5 feuilles dont 2 vides et une colonne ` COUT PIECES` à espace initial ; VentesAgence 47 lignes (2–48), zone A1:G51, colonne G vide.
+Pièges mesurés sur les fichiers réels : MASSE SALARIALE 15 lignes avec en-tête ligne 2 ; MENAGER 14 lignes ; PANNES 5 feuilles dont 2 vides et une colonne ` COUT PIECES` à espace initial ; VentesAgence 47 lignes (2–48), zone A1:G51, colonne G vide ; SALARIES 28 lignes (2–29) en en-tête ligne 1, zone A1:S30 donc 1 ligne et 9 colonnes vides sans intitulé, salaire stocké avec seize décimales mais affiché en entier suivi de `F`, unité absente, 20 salaires distincts pour 28 personnes, 2 salaires hors échelle (lignes 3 et 4) et aucun tableau croisé malgré le nom du fichier.
 
 ## 4. La vérité terrain
 
@@ -59,21 +59,23 @@ Dossier `tests/verite-terrain/`, avec son `LISEZ-MOI.md`. Un gabarit se remplit 
 
 ## 5. Où en est la phase 0
 
-Dernière exécution de `.venv/Scripts/python scripts/etat_phase0.py` (08/12/2026) → **code de sortie 1** :
+**Phase 0 close.** Dernière exécution de `.venv/Scripts/python scripts/etat_phase0.py` (09/12/2026) → **code de sortie 0** :
 
 ```
+État de la phase 0 — 2026-12-09
 [OK  ] Kit de départ : 10 classeur(s) sur 10
-[MANQUE] Fichiers réels : 4 déposé(s) (minimum 5) ; total 14 (minimum 15)
-        ! SALARIES POUR TCD-.xls : openpyxl ne lit pas le format 97-2003 — déposé mais non compté
-[OK  ] Fiches des fichiers réels : 4 fiche(s) pour 4 classeur(s)
+[OK  ] Fichiers réels : 5 déposé(s) (minimum 5) ; total 15 (minimum 15)
+        · phase 1 (décision 16) : 5/15 fichier(s) réel(s), trop peu pour juger la détection — indicatif, ne bloque pas la phase 0.
+[OK  ] Fiches des fichiers réels : 5 fiche(s) pour 5 classeur(s)
 [OK  ] Vérité terrain : 4 gabarit(s) rempli(s) sur 3 demandés, dont 1 sur un fichier réel
-Phase 0 non close : 1 point(s) bloquant(s).
-  - Il manque 1 fichier(s) réel(s) pour atteindre le minimum de 5.
+Phase 0 close : tout ce que ce contrôle sait vérifier est rempli.
+CODE=0
 ```
 
-Suite de tests, relancée le 09/12/2026 : `.venv/Scripts/python -m unittest discover -s tests -v` → `Ran 47 tests in 32.734s / OK`.
+Suite de tests, relancée le 09/12/2026 : `.venv/Scripts/python -m unittest discover -s tests` → `Ran 47 tests in 31.408s / OK`, code 0.
+Contrôle du kit après ces commandes : `git status --short corpus/phase-0/kit-de-depart/ | wc -l` → `0`.
 
-**Blocage unique** : le cinquième classeur réel lisible. Tant qu'il manque, la phase 1 reste gelée (décision 24) : aucun code de détection avant la clôture.
+Ce qui n'est **pas** bloquant : trois gabarits réels restent vides (MASSE SALARIALE, MENAGER, PANNES) et il n'y a que 5 fichiers réels sur les 15 de la décision 16. Ces deux points ne bloquent pas la phase 0 ; ils limitent ce qu'on pourra affirmer sur la phase 1.
 
 ## 6. Les décisions, en bref
 
@@ -113,16 +115,14 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 | 09/12/2026 | Création de `AGENT.md` et `RESUME.md` : commit `9a8b647`, CI verte (run 48358109004). |
 | 09/12/2026 | `RESUME.md` : hash fixe remplacé par `git log -1 --oneline`, journal corrigé : commits `473145d` (run 48360518707) et `ede9383` (run 48360926915), CI verte. |
 | 09/12/2026 | `AGENT.md` §8 : règle « aucun hash de commit fixe dans `RESUME.md` » : commit `fd8a89f`, CI verte (run 48362343239). |
+| 09/12/2026 | `SALARIES POUR TCD-.xls` converti en `.xlsx` par l'utilisateur ; mesure et fiche du piège du salaire ; la phase 0 est close (`etat_phase0.py` code 0, 47 tests OK, kit intact). Commit de clôture : voir `git log -1 --oneline`. |
 
 ## 8. Prochaine action
 
-1. **Convertir `SALARIES POUR TCD-.xls` en `.xlsx` depuis Excel** — étapes exactes dans `corpus/phase-0/fichiers-utilisateur/LISEZ-MOI.md`, section « Convertir un classeur 97-2003 ». Même dossier, même nom, seule l'extension change ; fermer Excel ensuite.
-2. **Écrire sa fiche** `corpus/phase-0/fichiers-utilisateur/SALARIES POUR TCD-.md` (le piège, ce que l'application devrait répondre) : sans elle, le contrôle passe en `[MANQUE]` sur les fiches et sort encore en 1.
-3. Remplir les trois gabarits réels encore vides, à la main et classeur ouvert, **avant** de relancer l'inventaire.
-4. Vérifier : `.venv/Scripts/python scripts/etat_phase0.py; echo "CODE=$?"` doit sortir en **0**.
-5. Alors seulement, ouvrir la phase 1 par **T1.1** (détection de zone et de ligne d'en-tête), mesurée contre la vérité terrain.
-
-Rappel du seuil de mesure : 5 fichiers réels suffisent à clore la phase 0, mais 15 sont demandés avant de déclarer la détection de phase 1 bonne (décision 16).
+1. **Ouvrir la phase 1 par T1.1** : détection de la zone utilisée et de la ligne d'en-tête, mesurée contre la vérité terrain et contre `scripts/inventaire.py`.
+2. Avant de déclarer T1.1 bonne, **augmenter le corpus réel vers 15 classeurs** (décision 16) : avec 5 fichiers, une détection qui tombe juste peut n'être qu'une coïncidence.
+3. Remplir les trois gabarits réels encore vides (MASSE SALARIALE, MENAGER, PANNES), à la main et classeur ouvert : ils ne bloquent plus, mais ils manquent pour juger T1.1.
+4. Après chaque étape : `.venv/Scripts/python scripts/etat_phase0.py; echo "CODE=$?"` doit rester à **0**, et la suite de tests doit passer.
 
 ## 9. Ce qui est modifié et non commité (au 09/12/2026)
 

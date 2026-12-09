@@ -2,7 +2,7 @@
 
 *Lu au début de chaque session, réécrit à la fin de chaque session. Voir `AGENT.md` §8. Toute valeur ci-dessous a été observée, pas supposée.*
 
-**Dernière mise à jour : 9 décembre 2026** — dernier commit poussé : `9a8b647` (`main`, CI verte, run 48358109004).
+**Dernière mise à jour : 9 décembre 2026.** Dernier commit poussé : voir `git log -1 --oneline` (aucun hash n'est écrit ici : il deviendrait faux dès le commit suivant). État de la CI : voir la page Actions du dépôt.
 
 ---
 

@@ -92,10 +92,12 @@ Variables d'environnement : `DASHBOARD_FICHIERS_DIR`, `DASHBOARD_RAPPORTS_DIR`, 
 
 `RESUME.md` est le seul document que l'on réécrit à chaque session. À la fin, y reporter :
 
-- la date du jour et le dernier commit poussé ;
+- la date du jour et le dernier commit poussé, **sans hash fixe** : écrire `git log -1 --oneline` (voir la règle ci-dessous) ;
 - le résultat réel de la suite de tests et de `scripts/etat_phase0.py`, avec les codes de sortie ;
 - ce qui a été fait, ce qui reste bloqué, et la prochaine action ;
 - ce qui est modifié mais non commité (surtout les fichiers appartenant à l'utilisateur) ;
 - une ligne dans le journal des sessions.
+
+- **Ne jamais citer un hash de commit fixe.** Un hash écrit dans `RESUME.md` devient faux dès le commit suivant. On écrit `git log -1 --oneline` (et « voir la page Actions du dépôt » pour la CI). Les hashes du journal des sessions restent permis : ils racontent un événement passé, qui ne change plus.
 
 Ne jamais y écrire un état supposé : recopier les sorties observées.

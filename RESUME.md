@@ -97,6 +97,7 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 - §26 : un fichier non lisible est nommé, jamais compté.
 - §27 : en cas d'écart gabarit / mesure, **la mesure fait foi**, mais l'écart est écrit et tranché par l'utilisateur.
 - §28 : la mesure va du gabarit vers l'inventaire ; le script montre, ne tranche pas.
+- `AGENT.md` §8 : `RESUME.md` ne cite **aucun hash de commit fixe** ; on écrit `git log -1 --oneline`, et « voir la page Actions » pour la CI. Seul le journal des sessions cite des hashes, car ils racontent un événement passé.
 
 ## 7. Historique des sessions
 
@@ -110,6 +111,8 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 | 08/12/2026 | 7 tests pour le script de comparaison : commit `a5198e3`, CI verte (run 48144743484). |
 | 09/12/2026 | Procédure de conversion `.xls` → `.xlsx` écrite dans `corpus/phase-0/fichiers-utilisateur/LISEZ-MOI.md` : commit `a7a2f5e`, CI verte (run 48146339203). |
 | 09/12/2026 | Création de `AGENT.md` et `RESUME.md` : commit `9a8b647`, CI verte (run 48358109004). |
+| 09/12/2026 | `RESUME.md` : hash fixe remplacé par `git log -1 --oneline`, journal corrigé : commits `473145d` (run 48360518707) et `ede9383` (run 48360926915), CI verte. |
+| 09/12/2026 | `AGENT.md` §8 : règle « aucun hash de commit fixe dans `RESUME.md` » : commit `fd8a89f`, CI verte (run 48362343239). |
 
 ## 8. Prochaine action
 

@@ -27,13 +27,13 @@ Usage (depuis la racine du dépôt) :
 from __future__ import annotations
 
 import re
-import unicodedata
-from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Sequence
 
 import openpyxl
 from openpyxl.utils import get_column_letter
+
+from backend.app.lecture import est_vide, normaliser, texte
 
 # Un en-tête ne se cherche pas au-delà de la vingt-cinquième ligne : plus bas,
 # ce serait un tableau précédé d'un rapport, pas un en-tête de tableau.
@@ -59,51 +59,8 @@ SEUIL_VOISIN_ENTETE = 0.60
 
 
 # --------------------------------------------------------------------------
-# Petits utilitaires de lecture (aucune conversion de donnée)
+# Lecture des valeurs : `backend/app/lecture.py`, une seule version commune
 # --------------------------------------------------------------------------
-
-def sans_accents(mot: str) -> str:
-    return "".join(
-        c for c in unicodedata.normalize("NFD", mot) if unicodedata.category(c) != "Mn"
-    )
-
-
-def texte(valeur: Any) -> str:
-    """Forme affichable d'une valeur, sans jamais la modifier."""
-    if valeur is None:
-        return ""
-    if isinstance(valeur, bool):
-        return "vrai" if valeur else "faux"
-    if isinstance(valeur, (datetime, date)):
-        return valeur.strftime("%d/%m/%Y")
-    if isinstance(valeur, float):
-        return f"{valeur:g}"
-    return str(valeur)
-
-
-def est_vide(valeur: Any) -> bool:
-    """Vide au sens d'Excel : rien, ou des espaces seulement."""
-    return valeur is None or (isinstance(valeur, str) and valeur.strip() == "")
-
-
-def normaliser(valeur: Any) -> str:
-    """Forme comparable : casse, accents et espaces ne comptent pas."""
-    return re.sub(r"\s+", " ", sans_accents(texte(valeur)).lower()).strip()
-
-
-def type_simple(valeur: Any) -> str:
-    if est_vide(valeur):
-        return "vide"
-    if isinstance(valeur, bool):
-        return "booleen"
-    if isinstance(valeur, (datetime, date)):
-        return "date"
-    if isinstance(valeur, (int, float)):
-        return "nombre"
-    if isinstance(valeur, str):
-        return "texte"
-    return "autre"
-
 
 # --------------------------------------------------------------------------
 # Zone utilisée : la zone qui contient des valeurs, pas celle qu'Excel déclare

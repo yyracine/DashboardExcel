@@ -30,9 +30,11 @@ Le projet est découpé en phases. **La phase 0 est close** et **la phase 1 est 
 | `scripts/comparer_verite_terrain.py` | Compare un gabarit rempli à la main avec un rapport d'inventaire. Cinq niveaux (`=`, `·`, `≠`, `?`, `…`), aucun verdict global, codes 0/1/2 (décision 28). |
 | `backend/app/detection.py` | **T1.1.** Détecteur du produit : zone utilisée, zone utile, ligne d'en-tête avec score et confiance, lignes vides et de total nommées. Ne lit ni fiche ni nom de fichier, ne corrige rien (décision 29). |
 | `scripts/mesurer_detection.py` | **T1.1.** Met côte à côte le détecteur, la vérité terrain et l'inventaire. Niveaux `=`, `≠`, `…`, `·`, codes 0/1/2. |
-| `tests/` | 61 tests `unittest`, dont 7 pour la comparaison de gabarits et 14 pour la détection T1.1. |
+| `backend/app/lecture.py` | Lecture commune d'une valeur : forme affichable (toutes les décimales), vide, accents, normalisation. Une seule version, partagée par la détection et le profilage (décision 31). |
+| `backend/app/profilage.py` | **T1.2.** Profil d'une colonne : type, complétude, cardinalité, valeur fréquente, valeurs fautives avec leur ligne. Interprète pour classer, ne convertit rien (décision 30). |
+| `tests/` | 84 tests `unittest`, dont 7 pour la comparaison de gabarits, 14 pour la détection T1.1 et 23 pour le profilage T1.2. |
 | `.github/workflows/tests.yml` | Suite complète à chaque push, `ubuntu-latest` + Python 3.13, `timeout-minutes: 10` (décision 23). |
-| `DECISIONS.md` | 29 arbitrages, chacun avec les options, la décision, les raisons, les conséquences. |
+| `DECISIONS.md` | 31 arbitrages, chacun avec les options, la décision, les raisons, les conséquences. |
 | `corpus/phase-0/kit-de-depart/` | 10 classeurs fictifs avec 5 pièges, stables byte pour byte (SHA-256 `d4684841…92b4cc`). |
 
 ## 3. Le corpus
@@ -99,6 +101,22 @@ Sur le kit, avec les trois gabarits remplis (`--kit`) : `01`, `05`, `06` donnent
 
 Les alertes du détecteur sur les fichiers réels : MASSE SALARIALE a son en-tête en ligne 2 et une zone Excel `A1:F17` plus large que la zone utile `A2:F17` ; SALARIES a `A1:S30` contre `A1:J29` ; VentesAgence a `A1:G51` contre `A1:F48`. Aucune de ces bordures n'est comptée comme une donnée.
 
+### 5 ter. T1.2 — profilage d'une colonne (10/12/2026)
+
+`backend/app/profilage.py` donne le type, la complétude, la cardinalité, la valeur fréquente et les valeurs fautives, chacune avec son numéro de ligne et sa raison. 23 tests unitaires, aucune lecture de classeur dans les tests.
+
+Profil lu à la main pendant la session, sur `SALARIES POUR TCD-.xlsx`, colonne E `SALAIRE ACTUEL`, lignes 2 à 29 :
+
+```
+type décimal | remplies 28 / 28 | cardinalite 20
+frequente {'valeur': '1859.1157652102197', 'occurrences': 3}
+fautives 0
+```
+
+En incluant la ligne 30, qui est vide, la même colonne donne `complétude 97 % (28/29)` et une alerte « 1 valeur(s) manquante(s) sur 29 ».
+
+Sur `05-nombres-en-texte.xlsx`, colonne B `Montant` : type `décimal`, 13 valeurs sur 14, 10 fautives dont « 1 234,56 » et « 987.5 » (nombres écrits en texte) et « 12 k€ » (non numérique : l'unité n'est pas multipliée). `n/a` et `-` sortent comme absences écrites, pas comme fautes.
+
 ## 6. Les décisions, en bref
 
 Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le travail quotidien :
@@ -122,6 +140,7 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 - §27 : en cas d'écart gabarit / mesure, **la mesure fait foi**, mais l'écart est écrit et tranché par l'utilisateur.
 - §28 : la mesure va du gabarit vers l'inventaire ; le script montre, ne tranche pas.
 - §29 : le détecteur T1.1 vit dans `backend/app/detection.py`, séparé de l'inventaire ; deux lectures indépendantes se contrôlent ; la mesure sort en code 2 tant que les gabarits réels manquent.
+- §30 : le profil T1.2 interprète pour classer mais ne convertit rien ; il nomme les absences écrites à part ; `12 k€` reste non numérique ; un décimal s'affiche avec toutes ses décimales.
 - `AGENT.md` §8 : `RESUME.md` ne cite **aucun hash de commit fixe** ; on écrit `git log -1 --oneline`, et « voir la page Actions » pour la CI. Seul le journal des sessions cite des hashes, car ils racontent un événement passé.
 
 ## 7. Historique des sessions
@@ -139,13 +158,15 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 | 09/12/2026 | `RESUME.md` : hash fixe remplacé par `git log -1 --oneline`, journal corrigé : commits `473145d` (run 48360518707) et `ede9383` (run 48360926915), CI verte. |
 | 09/12/2026 | `AGENT.md` §8 : règle « aucun hash de commit fixe dans `RESUME.md` » : commit `fd8a89f`, CI verte (run 48362343239). |
 | 09/12/2026 | `SALARIES POUR TCD-.xls` converti en `.xlsx` par l'utilisateur ; mesure et fiche du piège du salaire ; la phase 0 est close (`etat_phase0.py` code 0, 47 tests OK, kit intact) : commit `afaf1d9`, CI verte (run 48374040042). |
-| 10/12/2026 | Ouverture de la phase 1 par **T1.1** : `backend/app/detection.py` (zone utilisée, en-tête, score, confiance, alertes), `scripts/mesurer_detection.py`, `tests/test_detection.py` (14 tests) et `DECISIONS.md` §29. Mesure réelle : 0 écart contre l'inventaire sur 5 classeurs, 3 `=` contre le seul gabarit réel rempli, code 2. Kit `--kit` : code 0. Suite : 61 tests OK. |
+| 10/12/2026 | Ouverture de la phase 1 par **T1.1** : `backend/app/detection.py` (zone utilisée, en-tête, score, confiance, alertes), `scripts/mesurer_detection.py`, `tests/test_detection.py` (14 tests) et `DECISIONS.md` §29. Mesure réelle : 0 écart contre l'inventaire sur 5 classeurs, 3 `=` contre le seul gabarit réel rempli, code 2. Kit `--kit` : code 0. Suite : 61 tests OK. Commit `0d08dfa`, CI verte. |
+| 10/12/2026 | **T1.2** : `backend/app/profilage.py`, `tests/test_profilage.py` (23 tests), `DECISIONS.md` §30. Contrôle sur la vraie colonne `SALAIRE ACTUEL` : décimal, 28/29, cardinalité 20, valeur fréquente `1859.1157652102197` trois fois. Suite : 84 tests OK. |
+| 10/12/2026 | Lecture commune : `backend/app/lecture.py` (décision 31). `detection.py` et `profilage.py` importent les mêmes fonctions ; la copie `:g` de la détection disparaît au profit de `repr`. Suite : 84 tests OK. |
 
 ## 8. Prochaine action
 
 1. **Remplir les quatre gabarits réels encore vides** (MASSE SALARIALE, MENAGER, PANNES, SALARIES), à la main et classeur ouvert : sans eux, `scripts/mesurer_detection.py` reste en code 2 et T1.1 ne peut pas être déclarée bonne.
 2. **Augmenter le corpus réel vers 15 classeurs** (décision 16) avant de conclure sur la détection.
-3. Puis **T1.2** : profilage d'une seule colonne (type, complétude, cardinalité, valeurs fautives), couvert par des tests unitaires.
+3. Puis **T1.3** : le schéma du contrat de dataset et sa sauvegarde, dont dépend tout le reste du parcours.
 4. Après chaque étape : `.venv/Scripts/python scripts/etat_phase0.py; echo "CODE=$?"` doit rester à **0**, et la suite de tests doit passer.
 
 ## 9. Ce qui est modifié et non commité (au 09/12/2026)
@@ -154,8 +175,9 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
  M tests/verite-terrain/01-titre-et-commentaire.json   (rempli par l'utilisateur)
  M tests/verite-terrain/05-nombres-en-texte.json      (rempli par l'utilisateur)
  M tests/verite-terrain/06-sous-totaux-au-milieu.json (rempli par l'utilisateur)
-?? tests/verite-terrain/SALARIES POUR TCD-.json      (gabarit vide, à remplir par l'utilisateur)
 ```
+
+Fichiers de T1.2 non commités : `backend/app/lecture.py`, `backend/app/profilage.py`, `tests/test_profilage.py`, `DECISIONS.md` (§30, §31), `RESUME.md`, `AGENT.md`.
 
 Ces trois fichiers appartiennent à l'utilisateur : ne pas les committer sans demande explicite (`AGENT.md` §3).
 

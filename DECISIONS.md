@@ -390,3 +390,74 @@ La décision 9 dit que `scripts/inventaire.py` est un diagnostic, pas un détect
 ```
 
 **Limites** : 14 tests unitaires couvrent l'en-tête en ligne 1 ou 2, un titre et un commentaire au-dessus, un en-tête à deux niveaux, un tableau de nombres sans en-tête, une zone déclarée plus large que la zone utile, une feuille vide, une ligne de total, une ligne vide au milieu et l'indépendance au nom de fichier. Ils ne prouvent pas la justesse sur de vrais classeurs : c'est le rôle de la mesure ci-dessus.
+
+## 30. Le profil d'une colonne interprète pour classer, ne convertit rien, et nomme ses absences
+
+T1.2 demande le profil d'une colonne : type, complétude, cardinalité, valeurs fautives. La demande ne dit pas ce qu'il faut faire d'un nombre écrit en texte (`1 234,56`), d'une absence écrite (`n/a`, `-`), d'un montant avec unité (`12 k€`) ni d'une valeur répétée. Trois attitudes étaient possibles.
+
+**Options**
+
+| Option | Conséquence |
+|---|---|
+| Convertir les textes en nombres, remplacer les absences par des vides | Le profil serait propre, mais deux valeurs du fichier auraient changé sans trace : c'est exactement ce que la règle « aucune correction silencieuse » interdit. |
+| Refuser toute colonne qui contient un cas douteux | Aucune donnée inventée, mais une colonne sur trois deviendrait inutilisable à cause d'une seule cellule. |
+| Interpréter pour classer, afficher la valeur brute, nommer les fautes | Le type reste juste, chaque cellule douteuse est visible avec sa ligne et sa raison, et rien n'est modifié. |
+
+**Décision** : `backend/app/profilage.py` applique la troisième attitude.
+
+- Le **type** est choisi par majorité des valeurs *interprétées* : 60 % de nombres → colonne numérique ; 60 % de dates → colonne de dates ; sinon `mixte`, et les types sont écrits.
+- Un mélange d'entiers et de décimaux reste une **colonne numérique** (`décimal`), pas une anomalie.
+- Un **nombre écrit en texte** ou une **date écrite en texte** est une faute de forme : la valeur se lit, elle est listée avec sa raison, elle n'est pas convertie.
+- Une **absence écrite** (`-`, `n/a`, `n/d`, `non renseigné`, `inconnu`) n'est ni vide ni fautive : elle est comptée comme remplie (la cellule n'est pas vide) et nommée à part. La complétude ne la masque pas.
+- Un montant avec unité (`12 k€`) reste **non numérique** : le lire comme 12 000 demanderait une multiplication que la cellule n'écrit pas.
+- Une **répétition exacte** n'est pas un doublon : `SALARIES` compte 20 salaires distincts pour 28 personnes, et trois personnes peuvent partager le même salaire. Seules les variantes de casse, d'accents ou d'espaces sont signalées, et seulement comme point à examiner.
+- Les **dates ambiguës** (jour et mois tous deux ≤ 12) sont signalées, jamais tranchées.
+- L'affichage d'un décimal garde **toutes** ses décimales : `1859.1157652102197` ne doit pas s'afficher `1859.12`.
+
+**Raisons** : un profil sert à décider quoi importer. S'il cache les cas douteux, l'utilisateur valide une colonne qu'il n'a pas vue ; s'il les refuse, il ne peut plus rien valider. Interpréter pour classer donne un type utile, et la valeur brute reste la seule chose affichée.
+
+**Conséquences assumées**
+
+- Le seuil de 60 % est une convention. Une colonne à 55 % de nombres sort en `mixte`, et ses valeurs deviennent toutes des points à examiner : c'est bruyant, mais ce bruit est vrai.
+- Les unités de montant ne sont pas reconnues. `12 k€`, `1 234 €` et `15 %` sont traités comme du texte : le symbole est retiré pour lire la valeur, mais aucune multiplication ni division n'est faite. Une règle d'unité devra être décidée avant l'import (phase 1, écran E3).
+- Le profil porte sur une colonne déjà extraite : le choix de la zone et de la ligne d'en-tête reste T1.1. Aucune colonne n'est découpée ni renommée ici.
+
+**Vérifier**
+
+```
+.venv/Scripts/python -m unittest discover -s tests -p "test_profilage.py" -v
+```
+
+**Limites** : 23 tests unitaires couvrent la lecture des nombres et des dates écrits en texte, les types entier, décimal, date, texte, booléen, mixte et vide, la complétude, la cardinalité, la valeur fréquente, les fautes de forme, les absences écrites, les dates ambiguës, les variantes de casse et la répétition légitime. Aucun test ne lit un vrai classeur : la colonne `SALAIRE ACTUEL` de `SALARIES POUR TCD-.xlsx` a été profilée à la main pendant la session (décimal, 28 valeurs sur 29 lignes, cardinalité 20, valeur fréquente `1859.1157652102197` trois fois), sans que ce résultat soit figé dans un test, car le classeur n'est pas versionné.
+
+## 31. La lecture d'une valeur n'existe qu'une fois, dans `backend/app/lecture.py`
+
+T1.1 et T1.2 ont chacun écrit leurs quatre fonctions de lecture (`sans_accents`, `texte`, `est_vide`, `normaliser`). Les copies ont déjà divergé : `detection.py` affichait un décimal avec `:g` (six chiffres, `1859.12`), `profilage.py` avec `repr` (tous les chiffres, `1859.1157652102197`). Deux copies, c'est deux occasions de se contredire sur la même cellule.
+
+**Options**
+
+| Option | Conséquence |
+|---|---|
+| Laisser les deux copies | Aucun nouveau fichier, mais la divergence continue et rien ne la signale : le prochain changement touchera une copie sur deux. |
+| `profilage.py` importe `detection.py` | Une seule version, mais le profilage dépend alors d'`openpyxl` et de tout le détecteur pour lire une chaîne. |
+| Un module commun de lecture | Une version unique, sans dépendance nouvelle, importée par les deux modules. Coût : un fichier de plus et deux lignes d'import. |
+
+**Décision** : les quatre fonctions vivent dans `backend/app/lecture.py`. `detection.py` et `profilage.py` les importent (`from backend.app.lecture import est_vide, normaliser, texte`). La forme affichable est celle du profilage, `repr` : elle montre toutes les décimales de la cellule. `detection.py` perd son affichage `:g` et gagne cette règle ; ses en-têtes sont des textes, donc aucun résultat mesuré ne change.
+
+**Raisons**
+
+- Une seule règle de lecture pour tout le produit : une valeur s'affiche pareil dans une alerte de détection et dans un profil de colonne.
+- La règle « ne rien inventer » choisit `repr` : arrondir une valeur du fichier, même à l'affichage, cache une donnée.
+- Le module ne fait que lire. Il ne classe pas, ne convertit pas, ne corrige pas : le classement reste dans `profilage.py` (`type_stockage`, `categorie`), le score d'en-tête reste dans `detection.py`.
+
+**Conséquences assumées**
+
+- `detection.py` perd `type_simple`, copie inutilisée venue de l'inventaire : plus personne ne l'appelait. Le type d'une valeur se lit désormais dans `profilage.py`, avec `type_stockage`.
+- `scripts/inventaire.py` garde ses propres copies. C'est voulu : la décision 29 exige une lecture indépendante pour contrôler le détecteur. Partager le formateur ne changerait pas l'heuristique, mais rendrait la comparaison moins indépendante et ferait bouger le rapport à chaque retouche d'affichage.
+- Aucun test nouveau : la suite existante couvre ces fonctions par les deux modules qui les utilisent (14 tests de détection, 23 tests de profilage).
+
+**Vérifier**
+
+```
+.venv/Scripts/python -m unittest discover -s tests
+```

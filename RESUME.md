@@ -28,15 +28,15 @@ Le projet est découpé en phases. **La phase 0 est close** et **la phase 1 est 
 | `scripts/inventaire.py` | Décrit un dossier de classeurs dans un rapport Markdown : feuilles, zone, ligne d'en-tête, types, complétude, alertes. Lecture seule, ne corrige rien, ne convertit rien (décision 9). |
 | `scripts/etat_phase0.py` | Dit en une page ce qui manque pour clore la phase 0. Code 0 = close, 1 = point bloquant (décision 14). |
 | `scripts/comparer_verite_terrain.py` | Compare un gabarit rempli à la main avec un rapport d'inventaire. Cinq niveaux (`=`, `·`, `≠`, `?`, `…`), aucun verdict global, codes 0/1/2 (décision 28). |
-| `backend/app/detection.py` | **T1.1.** Détecteur du produit : zone utilisée, zone utile, ligne d'en-tête avec score et confiance, lignes vides et de total nommées. Ne lit ni fiche ni nom de fichier, ne corrige rien (décision 29). |
+| `backend/app/detection.py` | **T1.1 et T1.5.** Détecteur du produit : zone utilisée, zone utile, ligne d'en-tête avec score et confiance, lignes vides et de total nommées, colonnes vides et colonnes remplies sans intitulé nommées. Ne lit ni fiche ni nom de fichier, ne corrige rien (décisions 29 et 34). |
 | `scripts/mesurer_detection.py` | **T1.1.** Met côte à côte le détecteur, la vérité terrain et l'inventaire. Niveaux `=`, `≠`, `…`, `·`, codes 0/1/2. |
 | `backend/app/lecture.py` | Lecture commune d'une valeur : forme affichable (toutes les décimales), vide, accents, normalisation. Une seule version, partagée par la détection et le profilage (décision 31). |
 | `backend/app/profilage.py` | **T1.2.** Profil d'une colonne : type, complétude, cardinalité, valeur fréquente, valeurs fautives avec leur ligne. Interprète pour classer, ne convertit rien (décision 30). |
 | `backend/app/contrat.py` | **T1.3.** Contrat de dataset : schéma strict en français, un seul vocabulaire de confiance (`fiable`, `à vérifier`, `ambigu`, celui de la détection), validation qui liste tous les problèmes, sauvegarde JSON sans écrasement et relecture (décision 32). |
 | `backend/app/importation.py` | **T1.4.** Import d'un classeur et liste des feuilles (état, lignes, colonnes, zone) ; refus nommés `absent`, `verrou`, `format`, `taille`, `protege`, `corrompu`, `illisible`, limite de 50 Mo réglable (décision 33). |
-| `tests/` | 127 tests `unittest`, dont 7 pour la comparaison de gabarits, 14 pour la détection T1.1, 23 pour le profilage T1.2, 2 pour la lecture commune, 24 pour le contrat T1.3 et 17 pour l'import T1.4. |
+| `tests/` | 135 tests `unittest`, dont 7 pour la comparaison de gabarits, 22 pour la détection T1.1 et T1.5, 23 pour le profilage T1.2, 2 pour la lecture commune, 24 pour le contrat T1.3 et 17 pour l'import T1.4. |
 | `.github/workflows/tests.yml` | Suite complète à chaque push, `ubuntu-latest` + Python 3.13, `timeout-minutes: 10` (décision 23). |
-| `DECISIONS.md` | 33 arbitrages, chacun avec les options, la décision, les raisons, les conséquences. |
+| `DECISIONS.md` | 34 arbitrages, chacun avec les options, la décision, les raisons, les conséquences. |
 | `corpus/phase-0/kit-de-depart/` | 10 classeurs fictifs avec 5 pièges, stables byte pour byte (SHA-256 `d4684841…92b4cc`). |
 
 ## 3. Le corpus
@@ -123,6 +123,14 @@ Sur `05-nombres-en-texte.xlsx`, colonne B `Montant` : type `décimal`, 13 valeur
 
 `backend/app/importation.py` : `lister_feuilles` rend le nom, la taille et les feuilles (état, lignes, colonnes, zone), ou lève `FichierRefuse` avec un code. 17 tests unitaires, aucun classeur du corpus.
 
+### 5 quinquies. T1.5 — lignes et colonnes écartées (10/12/2026)
+
+`backend/app/detection.py` nomme maintenant les colonnes : `colonnes["vides"]` pour une colonne sans une seule valeur dans la zone utile, `colonnes["sans_intitule"]` pour une colonne remplie que l'en-tête ne nomme pas. Les listes donnent des lettres Excel, calculées avec le décalage de la zone : une zone qui commence en `B` rend `C`, pas `B`. Aucune colonne n'est retirée.
+
+Sur le fichier `01` du kit, nouvelle alerte : `colonne(s) remplie(s) sans intitulé : A, G` — `G` est le piège documenté, `A` porte le libellé de la ligne `TOTAL` sans intitulé. Sur les 5 classeurs réels, aucune alerte de colonne : les colonnes sans valeur (`G` de VentesAgence, `K` à `S` de SALARIES) sont aux bords, donc hors de la zone utile, et leur cas reste dit par l'alerte « zone déclarée par Excel plus large ». La mesure est inchangée : 24 concordances, 0 écart, code 2 sur les réels ; code 0 sur le kit.
+
+Même tâche, les formules sans valeur calculée (décision 19) : `detecter_classeur` relit le classeur sans `data_only`, `_formules` donne les positions des formules, et une ligne qui n'en contient qu'une n'est pas « vide ». Elle est comptée dans les lignes retenues et nommée dans `donnees["lignes_formule"]` avec son numéro dans l'alerte. Une colonne qui ne porte que des formules n'est pas « entièrement vide ». Mesure réelle : aucune alerte de formule, parce qu'aucun des 15 classeurs du corpus n'a de formule sans valeur (PANNES en a 64, MENAGER 14, toutes calculées et enregistrées) ; les trois tests fabriqués sont donc la seule preuve du comportement.
+
 Sur les 5 fichiers réels, lu à la main pendant la session :
 
 | Classeur | Feuilles | Lecture |
@@ -184,13 +192,15 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 | 10/12/2026 | **T1.3** : `backend/app/contrat.py` (schéma strict, validation, sauvegarde sans écrasement, relecture), `tests/test_contrat.py` (25 tests), `DECISIONS.md` §32, `DASHBOARD_CONTRATS_DIR` dans `config.py`, `contrats/` ignoré. Un seul vocabulaire de confiance depuis la détection (`fiable`, `à vérifier`, `ambigu`), rôle `ignorée` accentué. Suite : 111 tests OK. |
 | 10/12/2026 | Relecture de cette correction : commentaires et docstring raccourcis, `detecter_feuille` compare à `FIABLE` au lieu du texte `"fiable"`, les deux tests de refus de confiance fusionnés en un seul (`sûre`, `haute`, `moyenne`, `basse`), le test du vocabulaire unique construit un seul contrat à trois colonnes. Comportement vérifié inchangé : 24 tests pour T1.3, 110 au total. Commit `6d3dd68`, CI verte. |
 | 10/12/2026 | **T1.4** : `backend/app/importation.py` (`lister_feuilles`, `FichierRefuse` avec ses 7 codes), `tests/test_importation.py` (17 tests), `DASHBOARD_TAILLE_MAX_MO` dans `config.py`, `DECISIONS.md` §33. Mesure réelle : les 5 classeurs lus, 9 feuilles listées, 2 feuilles vides nommées. Suite : 127 tests OK. |
+| 10/12/2026 | **T1.5** : `analyser_colonnes` dans `backend/app/detection.py` (colonnes vides, colonnes remplies sans intitulé, en lettres Excel), `DECISIONS.md` §34, 5 tests de plus dans `tests/test_detection.py`. Kit : alerte `A, G` sur le fichier `01` ; mesure inchangée (0 écart). Suite : 132 tests OK. |
+| 10/12/2026 | **T1.5, formules sans valeur** : `detecter_classeur` relit le classeur sans `data_only`, `_formules` donne leurs positions ; une ligne qui n'en contient qu'une n'est plus « vide », elle est comptée et nommée (`lignes_formule`), et une colonne de formules n'est pas dite vide (décision 19, §34). 3 tests de plus. Suite : 135 tests OK. Aucun classeur du corpus n'a de formule sans valeur : seule la preuve par tests existe. |
 
 ## 8. Prochaine action
 
 1. **Remplir les quatre gabarits réels encore vides** (MASSE SALARIALE, MENAGER, PANNES, SALARIES), à la main et classeur ouvert : sans eux, `scripts/mesurer_detection.py` reste en code 2 et T1.1 ne peut pas être déclarée bonne.
 2. **Augmenter le corpus réel vers 15 classeurs** (décision 16) avant de conclure sur la détection.
 3. **T1.3 et T1.4 sont faites** : contrat de dataset (décision 32), import et liste des feuilles avec refus nommés (décision 33).
-4. Puis **T1.5** : lignes vides, lignes de totaux et colonnes vides. Une partie existe dans `detection.py` (lignes vides et totaux nommés) ; la colonne vide et la couverture de tests restent à faire.
+4. **T1.5 est faite** : lignes vides, lignes de totaux, colonnes vides et colonnes sans intitulé nommées (décision 34). Reste **T1.6** : l'écran de choix de feuille et de correction manuelle de la zone (E2).
 5. Après chaque étape : `.venv/Scripts/python scripts/etat_phase0.py; echo "CODE=$?"` doit rester à **0**, et la suite de tests doit passer.
 
 ## 9. Ce qui est modifié et non commité (au 10/12/2026)
@@ -201,9 +211,9 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
  M tests/verite-terrain/06-sous-totaux-au-milieu.json (rempli par l'utilisateur)
 ```
 
-T1.2 et T1.3 sont commités et poussés ; la CI est verte.
+T1.1 à T1.4 sont commités et poussés ; la CI est verte.
 
-Fichiers de T1.4 non commités : `backend/app/importation.py`, `tests/test_importation.py`, `backend/app/config.py` (`DASHBOARD_TAILLE_MAX_MO`), `backend/app/detection.py` (type de `zone_utilisee`), `DECISIONS.md` (§33), `RESUME.md`, `AGENT.md`.
+Fichiers de T1.5 non commités : `backend/app/detection.py` (`analyser_colonnes`, clé `colonnes`), `tests/test_detection.py` (5 tests), `DECISIONS.md` (§34), `RESUME.md`, `AGENT.md`.
 
 Ces trois fichiers appartiennent à l'utilisateur : ne pas les committer sans demande explicite (`AGENT.md` §3).
 

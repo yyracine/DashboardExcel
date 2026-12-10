@@ -9,8 +9,11 @@ classeurs réels ne sont pas versionnés.
 
 Ce qui est vérifié : la ligne d'en-tête proposée, la zone utile (et le fait que
 la zone déclarée par Excel peut être plus large), les lignes vides et de total
-nommées sans être retirées, l'absence d'en-tête reconnu sur un tableau de
-nombres, et l'indépendance vis-à-vis du nom de fichier.
+nommées sans être retirées, les colonnes vides et les colonnes remplies sans
+intitulé (nommées par leur lettre), une ligne qui ne contient qu'une formule
+sans valeur calculée (jamais une ligne vide, décision 19), l'absence d'en-tête
+reconnu sur un tableau de nombres, et l'indépendance vis-à-vis du nom de
+fichier.
 
 Ce qui n'est pas vérifié ici : la justesse sur de vrais classeurs — c'est le
 rôle de `scripts/mesurer_detection.py`, contre la vérité terrain.
@@ -249,6 +252,29 @@ class TestLignesEcartees(Base):
             feuille["alertes"],
         )
 
+    def test_sous_totaux_au_milieu_du_tableau(self) -> None:
+        # Cas du fichier 06 du kit : les sous-totaux coupent les données en
+        # blocs, et le total général ferme le tableau.
+        feuille = self.feuille(
+            [
+                ["Date", "Client", "Montant"],
+                ["01/01/2026", "A", 10.0],
+                ["02/01/2026", "B", 20.0],
+                ["Sous-total", None, 30.0],
+                ["03/01/2026", "C", 30.0],
+                ["TOTAL GÉNÉRAL", None, 60.0],
+            ]
+        )
+        donnees = feuille["donnees"]
+        self.assertEqual(
+            donnees["lignes_de_total"],
+            [
+                {"ligne": 4, "libelle": "Sous-total"},
+                {"ligne": 6, "libelle": "TOTAL GÉNÉRAL"},
+            ],
+        )
+        self.assertEqual(donnees["nb_retenues"], 3)
+
     def test_ligne_vide_au_milieu(self) -> None:
         feuille = self.feuille(
             [
@@ -262,6 +288,110 @@ class TestLignesEcartees(Base):
         self.assertEqual(donnees["lignes_vides"], [3])
         self.assertEqual(donnees["nb_retenues"], 2)
         self.assertEqual(donnees["derniere_ligne"], 4)
+
+
+class TestColonnes(Base):
+    def test_colonne_vide_au_milieu_signalee(self) -> None:
+        # La zone commence en B : les lettres rendues doivent être celles
+        # d'Excel, pas les indices de la sous-grille.
+        feuille = self.feuille(
+            [
+                [None, "Date", None, "Montant"],
+                [None, "01/01/2026", None, 10.5],
+                [None, "02/01/2026", None, 20.0],
+            ]
+        )
+        self.assertEqual(feuille["reference_utilisee"], "B1:D3")
+        self.assertEqual(feuille["colonnes"]["vides"], ["C"])
+        self.assertEqual(feuille["colonnes"]["sans_intitule"], [])
+        self.assertTrue(
+            any("entièrement vide" in alerte for alerte in feuille["alertes"]),
+            feuille["alertes"],
+        )
+
+    def test_colonne_remplie_sans_intitule(self) -> None:
+        feuille = self.feuille(
+            [
+                ["Date", "Client", None],
+                ["01/01/2026", "A", 10.5],
+                ["02/01/2026", "B", 20.0],
+            ]
+        )
+        self.assertEqual(feuille["colonnes"]["vides"], [])
+        self.assertEqual(feuille["colonnes"]["sans_intitule"], ["C"])
+        self.assertTrue(
+            any("sans intitulé" in alerte for alerte in feuille["alertes"]),
+            feuille["alertes"],
+        )
+
+    def test_tableau_complet_ne_declenche_aucune_alerte_de_colonne(self) -> None:
+        feuille = self.feuille(
+            [
+                ["Date", "Client", "Montant"],
+                ["01/01/2026", "A", 10.5],
+                ["02/01/2026", "B", 20.0],
+            ]
+        )
+        self.assertEqual(feuille["colonnes"], {"vides": [], "sans_intitule": []})
+        self.assertFalse(
+            any("colonne" in alerte.lower() for alerte in feuille["alertes"]),
+            feuille["alertes"],
+        )
+
+    def test_feuille_vide_sans_colonne(self) -> None:
+        feuille = self.feuille([])
+        self.assertEqual(feuille["colonnes"], {"vides": [], "sans_intitule": []})
+
+
+class TestFormules(Base):
+    def test_ligne_de_formule_n_est_pas_vide(self) -> None:
+        # Ligne 3 : aucune valeur, une formule sans valeur enregistrée.
+        # Ligne 4 : rien du tout. Les deux ne doivent pas être confondues.
+        feuille = self.feuille(
+            [
+                ["Date", "Client", "Montant"],
+                ["01/01/2026", "A", 10.0],
+                [None, None, "=C2*2"],
+                [None, None, None],
+                ["04/01/2026", "D", 40.0],
+            ]
+        )
+        donnees = feuille["donnees"]
+        self.assertEqual(donnees["lignes_formule"], [3])
+        self.assertEqual(donnees["lignes_vides"], [4])
+        self.assertEqual(donnees["nb_retenues"], 3)
+        self.assertEqual(donnees["derniere_ligne"], 5)
+        self.assertTrue(
+            any("formule sans valeur" in alerte for alerte in feuille["alertes"]),
+            feuille["alertes"],
+        )
+
+    def test_colonne_de_formules_n_est_pas_entierement_vide(self) -> None:
+        feuille = self.feuille(
+            [
+                ["Date", "Montant", None, "Autre"],
+                ["01/01/2026", 10.0, None, "x"],
+                ["02/01/2026", 20.0, "=B2*2", "y"],
+                ["03/01/2026", 30.0, "=B3*2", "z"],
+            ]
+        )
+        self.assertEqual(feuille["reference_utilisee"], "A1:D4")
+        self.assertEqual(feuille["colonnes"]["vides"], [])
+
+    def test_formule_au_dela_de_la_zone_n_ajoute_aucune_ligne(self) -> None:
+        # La zone utile s'arrête à la dernière valeur : une formule seule en
+        # dessous n'est pas atteinte, et rien ne doit être inventé pour elle.
+        feuille = self.feuille(
+            [
+                ["Date", "Montant"],
+                ["01/01/2026", 10.0],
+                ["02/01/2026", 20.0],
+                [None, "=B2+B3"],
+            ]
+        )
+        self.assertEqual(feuille["reference_utilisee"], "A1:B3")
+        self.assertEqual(feuille["donnees"]["lignes_formule"], [])
+        self.assertEqual(feuille["donnees"]["lignes_vides"], [])
 
 
 class TestClasseur(Base):

@@ -378,7 +378,7 @@ La décision 9 dit que `scripts/inventaire.py` est un diagnostic, pas un détect
 
 - Deux heuristiques coexistent. Elles partagent les mêmes seuils par convention (texte majoritaire, unicité, données en dessous, bascule de type, non-répétition), mais pas le même code : une correction dans l'une ne se propage pas dans l'autre. La divergence apparaîtra dans la mesure, ce qui est le but.
 - La zone « utile » n'est pas la zone déclarée par Excel. Le détecteur ignore une cellule vidée mais encore stylée (`A1:G51` contre `A1:F48` sur `VentesAgence.xlsx`) et l'écrit en alerte. C'est un choix : une cellule sans valeur n'est pas une donnée.
-- Les formules sans valeur calculée arrivent comme des cellules sans valeur : le détecteur ne les distingue pas encore. C'est la tâche T1.5, et c'est écrit dans le module.
+- Les formules sans valeur calculée arrivent comme des cellules sans valeur : le détecteur ne les distingue pas encore. C'est laissé à une tâche à part (décision 34), et c'est écrit dans le module.
 - Avec 5 fichiers réels et un seul gabarit réel rempli, la mesure sort en code 2 (« incomplète, aucun écart »). Une détection juste sur 5 fichiers ne prouve rien (décision 16) : le code 2 doit rester visible tant que les gabarits réels ne sont pas remplis.
 
 **Vérifier**
@@ -389,7 +389,7 @@ La décision 9 dit que `scripts/inventaire.py` est un diagnostic, pas un détect
 .venv/Scripts/python -m unittest discover -s tests -p "test_detection.py" -v
 ```
 
-**Limites** : 14 tests unitaires couvrent l'en-tête en ligne 1 ou 2, un titre et un commentaire au-dessus, un en-tête à deux niveaux, un tableau de nombres sans en-tête, une zone déclarée plus large que la zone utile, une feuille vide, une ligne de total, une ligne vide au milieu et l'indépendance au nom de fichier. Ils ne prouvent pas la justesse sur de vrais classeurs : c'est le rôle de la mesure ci-dessus.
+**Limites** : 19 tests unitaires couvrent l'en-tête en ligne 1 ou 2, un titre et un commentaire au-dessus, un en-tête à deux niveaux, un tableau de nombres sans en-tête, une zone déclarée plus large que la zone utile, une feuille vide, une ligne de total, une ligne vide au milieu, les colonnes vides et les colonnes sans intitulé (T1.5) et l'indépendance au nom de fichier. Ils ne prouvent pas la justesse sur de vrais classeurs : c'est le rôle de la mesure ci-dessus.
 
 ## 30. Le profil d'une colonne interprète pour classer, ne convertit rien, et nomme ses absences
 
@@ -570,3 +570,39 @@ La spécification (F1, écran E1) demande d'afficher « nom du fichier, taille, 
 ```
 
 **Limites** : 17 tests couvrent la liste des feuilles, la feuille vide, la feuille masquée, le classeur sans feuille visible, la taille annoncée, `.xlsm`, et chaque refus avec son code et sa phrase. Aucun test ne lit un vrai classeur protégé ; la mesure sur les cinq fichiers réels a été faite à la main pendant la session.
+
+## 34. Les colonnes vides et les colonnes sans intitulé sont nommées, jamais retirées
+
+T1.5 demande de détecter et de signaler les lignes vides, les lignes de totaux et les colonnes vides (spécification, « ce que l'application doit faire »). Les lignes vides et les totaux étaient nommés depuis T1.1 ; les colonnes ne l'étaient pas. Une colonne pose deux questions : celle qui ne porte aucune valeur, et celle qui porte des valeurs sans intitulé — c'est le cas de la colonne `G` du fichier `01` du kit. La décision 19 ajoute un troisième cas : une formule sans valeur calculée n'est ni une valeur ni une cellule vide, et une ligne qui n'en contient qu'une ne doit pas être dite vide.
+
+**Options**
+
+| Option | Conséquence |
+|---|---|
+| Retirer ces colonnes de la zone utile | Le tableau paraîtrait plus propre, mais une colonne disparaîtrait sans que personne ne l'ait demandé : c'est une correction silencieuse. |
+| Les laisser sans rien dire | Rien n'est perdu, mais une colonne vide au milieu fausse la lecture du tableau et personne ne le sait. |
+| Les laisser et les nommer | Le tableau reste celui du fichier, et l'écart est écrit avec des lettres Excel. |
+
+**Décision** : troisième option, dans `analyser_colonnes`.
+
+- `vides` : colonnes sans une seule valeur dans toute la zone utile. La zone utile écarte déjà les bords vides, donc une colonne vide ne peut être qu'à l'intérieur.
+- `sans_intitule` : colonnes qui portent des valeurs mais aucun intitulé sur les niveaux de l'en-tête. L'intitulé se cherche sur tous les niveaux, parce qu'une fusion peut le placer au-dessus.
+- Les deux listes donnent des **lettres Excel** (`get_column_letter` avec le décalage de la zone), jamais des indices de sous-grille.
+- Une alerte par cas, avec les douze premières lettres et `…` au-delà : une liste coupée sans le dire ferait croire à une colonne de moins.
+- Aucune colonne n'est retirée : le critère A2 veut que l'utilisateur choisisse.
+
+**Conséquences assumées**
+
+- Sur le fichier `01` du kit, l'alerte dit `colonne(s) remplie(s) sans intitulé : A, G`. `G` est le piège documenté. `A` porte le libellé de la ligne `TOTAL` et n'a pas d'intitulé : c'est vrai, et la fiche demande de proposer ces colonnes, pas de les écarter.
+- Sur les 5 classeurs réels, aucune alerte de colonne n'apparaît : les colonnes sans valeur (`G` de VentesAgence, `K` à `S` de SALARIES) sont aux bords, donc hors de la zone utile. Leur cas est déjà dit par l'alerte « zone déclarée par Excel plus large ». La mesure ne change pas : 24 concordances, 0 écart, code 2 ; sur le kit, code 0.
+- Une formule sans valeur calculée (décision 19) n'est pas une valeur et n'est pas non plus une cellule vide. Son repérage demande une seconde lecture du classeur, sans `data_only` : `_formules` donne ses positions, et une ligne qui n'en contient qu'une n'est donc jamais « vide ». Elle est comptée dans les lignes retenues et nommée dans `lignes_formule`, avec son numéro dans l'alerte. Une colonne qui ne porte que des formules n'est pas « entièrement vide » non plus : la dire vide serait faux.
+- Une formule seule **sous** la dernière valeur reste invisible : la zone utile s'arrête au dernier contenu, et rien ne doit être inventé au-delà. C'est une limite écrite et testée, pas un oubli.
+
+**Vérifier**
+
+```
+.venv/Scripts/python -m unittest discover -s tests -p "test_detection.py" -v
+.venv/Scripts/python scripts/mesurer_detection.py --kit; echo "CODE=$?"
+```
+
+**Limites** : 22 tests dans `test_detection.py`, dont 8 pour T1.5 : colonne vide au milieu d'une zone qui commence en B, colonne remplie sans intitulé, tableau complet sans alerte de colonne, feuille vide sans colonne, deux sous-totaux plus un total général, une ligne de formule distincte d'une ligne vide, une colonne de formules qui n'est pas vide, et une formule seule au-delà de la zone qui n'ajoute rien. Ces tests ne prouvent pas la justesse sur de vrais classeurs : c'est le rôle de la mesure.

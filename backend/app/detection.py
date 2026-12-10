@@ -9,13 +9,16 @@ le même résultat.
 Il ne corrige rien. La zone utile et la ligne d'en-tête sont des propositions,
 avec un score, les indices qui l'ont produit et une confiance. Tout ce qui
 gêne la lecture (en-tête décalé, en-tête sur deux niveaux, lignes vides, lignes
-de total, bord de zone sans valeur) est écrit dans `alertes` : le doute se voit,
-il ne disparaît pas.
+de total, colonnes vides, colonnes sans intitulé, bord de zone sans valeur) est
+écrit dans `alertes` : le doute se voit, il ne disparaît pas.
+
+Les formules sans valeur calculée ne sont ni des valeurs ni des cellules vides :
+une seconde lecture du classeur, sans `data_only`, donne leurs positions. Une
+ligne qui n'en contient qu'une n'est donc pas une ligne vide (décision 19) ;
+elle est comptée et nommée à part.
 
 Ce que ce module ne fait pas, volontairement :
 
-- il ne lit pas les formules sans valeur calculée comme autre chose que des
-  cellules sans valeur : le traitement des formules est la tâche T1.5 ;
 - il ne profile pas les colonnes (types, cardinalité) : c'est T1.2 ;
 - il ne choisit pas de feuille : il décrit chaque feuille, l'appelant choisit.
 
@@ -343,6 +346,7 @@ def analyser_donnees(
     sous: Sequence[Sequence[Any]],
     decalage: int,
     entete: dict | None,
+    formules: Iterable[tuple[int, int]] = (),
 ) -> dict:
     """Compte les lignes de données et nomme celles qui gênent.
 
@@ -350,6 +354,10 @@ def analyser_donnees(
     est un total : constater la fin de la zone et décider quoi exclure sont deux
     choses différentes. Les lignes écartées sont listées, jamais retirées en
     silence.
+
+    `formules` donne les positions (ligne, colonne) des formules sans valeur
+    calculée, dans les coordonnées de `sous`. Une ligne qui n'en contient qu'une
+    n'est pas vide : elle est comptée et nommée à part (décision 19).
     """
     if entete is None:
         return {
@@ -359,8 +367,11 @@ def analyser_donnees(
             "lignes_vides": [],
             "lignes_de_total": [],
             "lignes_entete_repete": [],
+            "lignes_formule": [],
             "nb_colonnes_entete": 0,
         }
+
+    lignes_de_formule = {ligne for ligne, _ in formules}
 
     fin_entete = entete["niveaux"][-1]
     nb_colonnes_entete = sum(
@@ -371,6 +382,7 @@ def analyser_donnees(
     vides: list[int] = []
     totaux: list[dict] = []
     repetees: list[int] = []
+    formules_seules: list[int] = []
     retenues = 0
     derniere = None
 
@@ -379,6 +391,11 @@ def analyser_donnees(
         ligne = sous[i]
         cellules = [v for v in ligne if not est_vide(v)]
         if not cellules:
+            if i in lignes_de_formule:
+                # Sans valeur, mais pas vide : la ligne est gardée et nommée.
+                formules_seules.append(numero)
+                retenues += 1
+                continue
             vides.append(numero)
             continue
         derniere = numero
@@ -401,8 +418,65 @@ def analyser_donnees(
         "lignes_vides": vides,
         "lignes_de_total": totaux,
         "lignes_entete_repete": repetees,
+        "lignes_formule": formules_seules,
         "nb_colonnes_entete": nb_colonnes_entete,
     }
+
+
+def analyser_colonnes(
+    sous: Sequence[Sequence[Any]],
+    entete: dict | None,
+    decalage: int,
+    colonne_debut: int = 1,
+    formules: Iterable[tuple[int, int]] = (),
+) -> dict:
+    """Colonnes entièrement vides, et colonnes remplies sans intitulé.
+
+    La zone utile écarte les bords vides : une colonne vide ne peut donc être
+    qu'à l'intérieur, entre deux colonnes qui portent des valeurs. Elle est
+    nommée par sa lettre Excel, jamais retirée : l'utilisateur décide (A2).
+
+    Un intitulé se cherche sur tous les niveaux de l'en-tête : dans un en-tête
+    à deux niveaux, le nom d'une colonne peut être au-dessus, sur une fusion.
+
+    Une colonne qui ne porte que des formules sans valeur calculée n'est pas
+    vide : dire « entièrement vide » serait faux (décision 19).
+    """
+    if not sous:
+        return {"vides": [], "sans_intitule": []}
+
+    colonnes_formule = {j for _, j in formules}
+
+    intitules: set[int] = set()
+    if entete is not None:
+        for niveau in entete["niveaux"]:
+            index = niveau - decalage
+            if 0 <= index < len(sous):
+                intitules.update(
+                    j for j, valeur in enumerate(sous[index]) if not est_vide(valeur)
+                )
+
+    vides: list[str] = []
+    sans_intitule: list[str] = []
+    for j in range(max(len(ligne) for ligne in sous)):
+        lettre = get_column_letter(colonne_debut + j)
+        remplies = any(
+            j < len(ligne) and not est_vide(ligne[j]) for ligne in sous
+        )
+        if not remplies:
+            if j not in colonnes_formule:
+                vides.append(lettre)
+        elif entete is not None and j not in intitules:
+            sans_intitule.append(lettre)
+    return {"vides": vides, "sans_intitule": sans_intitule}
+
+
+def _liste_courte(lettres: Sequence[str]) -> str:
+    """Douze lettres de colonnes au plus, la suite annoncée par `…`.
+
+    Une liste coupée sans le dire ferait croire à une colonne de moins.
+    """
+    return ", ".join(lettres[:12]) + ("…" if len(lettres) > 12 else "")
 
 
 # --------------------------------------------------------------------------
@@ -415,8 +489,13 @@ def detecter_feuille(
     fusions: Sequence[dict] = (),
     nom: str = "",
     etat: str = "visible",
+    formules: Iterable[tuple[int, int]] = (),
 ) -> dict:
-    """Zone utilisée, zone utile, en-tête, lignes de données, alertes."""
+    """Zone utilisée, zone utile, en-tête, lignes de données, alertes.
+
+    `formules` donne les positions (ligne, colonne) des formules sans valeur
+    calculée, dans les coordonnées de la feuille.
+    """
     zone = zone_utilisee(grille)
     if zone is None:
         return {
@@ -427,12 +506,24 @@ def detecter_feuille(
             "reference_utilisee": "—",
             "entete": None,
             "donnees": analyser_donnees([], 0, None),
+            "colonnes": {"vides": [], "sans_intitule": []},
             "alertes": ["feuille entièrement vide : aucune zone, aucun en-tête"],
         }
 
     sous = extraire(grille, zone)
+    hauteur = len(sous)
+    largeur = zone["max_colonne"] - zone["min_colonne"] + 1
+    dans_zone = [
+        (ligne - zone["min_ligne"], colonne - zone["min_colonne"])
+        for ligne, colonne in formules
+        if 0 <= ligne - zone["min_ligne"] < hauteur
+        and 0 <= colonne - zone["min_colonne"] < largeur
+    ]
     entete = detecter_entete(sous, zone["min_ligne"], fusions)
-    donnees = analyser_donnees(sous, zone["min_ligne"], entete)
+    donnees = analyser_donnees(sous, zone["min_ligne"], entete, dans_zone)
+    colonnes = analyser_colonnes(
+        sous, entete, zone["min_ligne"], zone["min_colonne"], dans_zone
+    )
     alertes: list[str] = []
 
     if entete is None:
@@ -475,6 +566,23 @@ def detecter_feuille(
             "en-tête répété dans le corps : ligne(s) "
             + ", ".join(map(str, donnees["lignes_entete_repete"][:5]))
         )
+    if donnees["lignes_formule"]:
+        alertes.append(
+            f"{len(donnees['lignes_formule'])} ligne(s) avec une formule sans valeur "
+            "calculée : "
+            + ", ".join(map(str, donnees["lignes_formule"][:10]))
+            + " — gardée(s) comme données, aucune valeur inventée"
+        )
+    if colonnes["vides"]:
+        alertes.append(
+            f"{len(colonnes['vides'])} colonne(s) entièrement vide(s) : "
+            + _liste_courte(colonnes["vides"])
+        )
+    if colonnes["sans_intitule"]:
+        alertes.append(
+            "colonne(s) remplie(s) sans intitulé : "
+            + _liste_courte(colonnes["sans_intitule"])
+        )
 
     if dimensions_excel not in ("—", reference_zone(zone)):
         alertes.append(
@@ -490,6 +598,7 @@ def detecter_feuille(
         "reference_utilisee": reference_zone(zone),
         "entete": entete,
         "donnees": donnees,
+        "colonnes": colonnes,
         "alertes": alertes,
     }
 
@@ -497,6 +606,20 @@ def detecter_feuille(
 # --------------------------------------------------------------------------
 # Analyse d'un classeur
 # --------------------------------------------------------------------------
+
+def _formules(ws) -> list[tuple[int, int]]:
+    """Positions des cellules qui portent une formule, en coordonnées de feuille.
+
+    À lire sur un classeur ouvert **sans** `data_only` : c'est le seul moyen de
+    voir une formule dont Excel n'a enregistré aucune valeur.
+    """
+    return [
+        (cellule.row, cellule.column)
+        for ligne in ws.iter_rows()
+        for cellule in ligne
+        if isinstance(cellule.value, str) and cellule.value.startswith("=")
+    ]
+
 
 def _fusions(ws) -> list[dict]:
     return [
@@ -514,12 +637,13 @@ def _fusions(ws) -> list[dict]:
 def detecter_classeur(chemin: str | Path) -> dict:
     """Décrit chaque feuille d'un classeur, sans en choisir une.
 
-    Les formules sont lues par la valeur qu'Excel a enregistrée (`data_only`).
-    Une formule sans valeur enregistrée arrive donc comme une cellule sans
-    valeur : ce module ne sait pas encore la distinguer, c'est la tâche T1.5.
+    Les valeurs sont lues par ce qu'Excel a enregistré (`data_only`). Une seconde
+    lecture, sans `data_only`, donne les positions des formules : une formule sans
+    valeur enregistrée n'est donc ni une valeur, ni une cellule vide (décision 19).
     """
     chemin = Path(chemin)
     classeur = openpyxl.load_workbook(chemin, data_only=True)
+    formules = openpyxl.load_workbook(chemin, data_only=False)
     try:
         feuilles = [
             detecter_feuille(
@@ -528,11 +652,13 @@ def detecter_classeur(chemin: str | Path) -> dict:
                 fusions=_fusions(ws),
                 nom=ws.title,
                 etat="masquée" if ws.sheet_state != "visible" else "visible",
+                formules=_formules(formules[ws.title]),
             )
             for ws in classeur.worksheets
         ]
     finally:
         classeur.close()
+        formules.close()
     return {"fichier": chemin.name, "feuilles": feuilles}
 
 

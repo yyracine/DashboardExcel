@@ -32,7 +32,7 @@ Le projet est découpé en phases. **La phase 0 est close** et **la phase 1 est 
 | `scripts/mesurer_detection.py` | **T1.1.** Met côte à côte le détecteur, la vérité terrain et l'inventaire. Niveaux `=`, `≠`, `…`, `·`, codes 0/1/2. |
 | `backend/app/lecture.py` | Lecture commune d'une valeur : forme affichable (toutes les décimales), vide, accents, normalisation. Une seule version, partagée par la détection et le profilage (décision 31). |
 | `backend/app/profilage.py` | **T1.2.** Profil d'une colonne : type, complétude, cardinalité, valeur fréquente, valeurs fautives avec leur ligne. Interprète pour classer, ne convertit rien (décision 30). |
-| `tests/` | 84 tests `unittest`, dont 7 pour la comparaison de gabarits, 14 pour la détection T1.1 et 23 pour le profilage T1.2. |
+| `tests/` | 86 tests `unittest`, dont 7 pour la comparaison de gabarits, 14 pour la détection T1.1, 23 pour le profilage T1.2 et 2 pour la lecture commune. |
 | `.github/workflows/tests.yml` | Suite complète à chaque push, `ubuntu-latest` + Python 3.13, `timeout-minutes: 10` (décision 23). |
 | `DECISIONS.md` | 31 arbitrages, chacun avec les options, la décision, les raisons, les conséquences. |
 | `corpus/phase-0/kit-de-depart/` | 10 classeurs fictifs avec 5 pièges, stables byte pour byte (SHA-256 `d4684841…92b4cc`). |
@@ -160,7 +160,8 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 | 09/12/2026 | `SALARIES POUR TCD-.xls` converti en `.xlsx` par l'utilisateur ; mesure et fiche du piège du salaire ; la phase 0 est close (`etat_phase0.py` code 0, 47 tests OK, kit intact) : commit `afaf1d9`, CI verte (run 48374040042). |
 | 10/12/2026 | Ouverture de la phase 1 par **T1.1** : `backend/app/detection.py` (zone utilisée, en-tête, score, confiance, alertes), `scripts/mesurer_detection.py`, `tests/test_detection.py` (14 tests) et `DECISIONS.md` §29. Mesure réelle : 0 écart contre l'inventaire sur 5 classeurs, 3 `=` contre le seul gabarit réel rempli, code 2. Kit `--kit` : code 0. Suite : 61 tests OK. Commit `0d08dfa`, CI verte. |
 | 10/12/2026 | **T1.2** : `backend/app/profilage.py`, `tests/test_profilage.py` (23 tests), `DECISIONS.md` §30. Contrôle sur la vraie colonne `SALAIRE ACTUEL` : décimal, 28/29, cardinalité 20, valeur fréquente `1859.1157652102197` trois fois. Suite : 84 tests OK. |
-| 10/12/2026 | Lecture commune : `backend/app/lecture.py` (décision 31). `detection.py` et `profilage.py` importent les mêmes fonctions ; la copie `:g` de la détection disparaît au profit de `repr`. Suite : 84 tests OK. |
+| 10/12/2026 | Lecture commune : `backend/app/lecture.py` (décision 31). `detection.py` et `profilage.py` importent les mêmes fonctions ; la copie `:g` de la détection disparaît au profit de `repr`. Suite : 84 tests OK. Commit `52ae1f9`, CI verte. |
+| 10/12/2026 | `tests/test_lecture.py` : 2 tests qui empêchent une copie de lecture de revenir sans être vue (identité des fonctions ; comparaison du corps compilé, qui voit aussi une copie renommée). Suite : 86 tests OK. |
 
 ## 8. Prochaine action
 

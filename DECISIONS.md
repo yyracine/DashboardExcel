@@ -454,7 +454,8 @@ T1.1 et T1.2 ont chacun écrit leurs quatre fonctions de lecture (`sans_accents`
 
 - `detection.py` perd `type_simple`, copie inutilisée venue de l'inventaire : plus personne ne l'appelait. Le type d'une valeur se lit désormais dans `profilage.py`, avec `type_stockage`.
 - `scripts/inventaire.py` garde ses propres copies. C'est voulu : la décision 29 exige une lecture indépendante pour contrôler le détecteur. Partager le formateur ne changerait pas l'heuristique, mais rendrait la comparaison moins indépendante et ferait bouger le rapport à chaque retouche d'affichage.
-- Aucun test nouveau : la suite existante couvre ces fonctions par les deux modules qui les utilisent (14 tests de détection, 23 tests de profilage).
+- `tests/test_lecture.py` garde la règle avec deux tests : les deux modules emploient la fonction du module commun (`assertIs`), et aucune fonction qu'ils définissent n'a le corps compilé d'une fonction de lecture. La comparaison porte sur le code compilé (`co_code`), pas sur le texte du fichier : une copie renommée (`_lire`) est vue, et un simple changement de commentaire ou de mise en forme ne fait pas échouer le test. Vérifié en réintroduisant une copie renommée de `texte` dans `detection.py` : le test échoue avec `backend.app.detection._lire recopie lecture.texte`.
+- Ce garde a une limite : il reconnaît un corps **identique**. Une copie retouchée (un test en plus, un arrondi) passe. Aucun test ne peut décider qu'un code « ressemble » à un autre ; c'est la relecture qui tranche, et la mesure de T1.1 qui montrerait l'écart.
 
 **Vérifier**
 

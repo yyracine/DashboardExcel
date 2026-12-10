@@ -30,6 +30,7 @@ Le projet est découpé en phases. **La phase 0 est close** et **la phase 1 est 
 | `scripts/comparer_verite_terrain.py` | Compare un gabarit rempli à la main avec un rapport d'inventaire. Cinq niveaux (`=`, `·`, `≠`, `?`, `…`), aucun verdict global, codes 0/1/2 (décision 28). |
 | `backend/app/detection.py` | **T1.1 et T1.5.** Détecteur du produit : zone utilisée, zone utile, ligne d'en-tête avec score et confiance, lignes vides et de total nommées, colonnes vides et colonnes remplies sans intitulé nommées. Ne lit ni fiche ni nom de fichier, ne corrige rien (décisions 29 et 34). |
 | `scripts/mesurer_detection.py` | **T1.1.** Met côte à côte le détecteur, la vérité terrain et l'inventaire. Niveaux `=`, `≠`, `…`, `·`, codes 0/1/2. |
+| `scripts/prouver_formules.py` | **Preuve T1.5.** Fabrique un classeur avec une formule sans valeur calculée, le fait lire par le détecteur, affiche les alertes et contrôle cinq points de la décision 19. Code 0 = preuve tenue, 1 = régression. Le classeur temporaire est effacé. |
 | `backend/app/lecture.py` | Lecture commune d'une valeur : forme affichable (toutes les décimales), vide, accents, normalisation. Une seule version, partagée par la détection et le profilage (décision 31). |
 | `backend/app/profilage.py` | **T1.2.** Profil d'une colonne : type, complétude, cardinalité, valeur fréquente, valeurs fautives avec leur ligne. Interprète pour classer, ne convertit rien (décision 30). |
 | `backend/app/contrat.py` | **T1.3.** Contrat de dataset : schéma strict en français, un seul vocabulaire de confiance (`fiable`, `à vérifier`, `ambigu`, celui de la détection), validation qui liste tous les problèmes, sauvegarde JSON sans écrasement et relecture (décision 32). |
@@ -190,6 +191,7 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 | 10/12/2026 | Lecture commune : `backend/app/lecture.py` (décision 31). `detection.py` et `profilage.py` importent les mêmes fonctions ; la copie `:g` de la détection disparaît au profit de `repr`. Suite : 84 tests OK. Commit `52ae1f9`, CI verte. |
 | 10/12/2026 | `tests/test_lecture.py` : 2 tests qui empêchent une copie de lecture de revenir sans être vue (identité des fonctions ; comparaison du corps compilé, qui voit aussi une copie renommée). Commit `da030dd`, CI verte. Suite : 86 tests OK. |
 | 10/12/2026 | **T1.3** : `backend/app/contrat.py` (schéma strict, validation, sauvegarde sans écrasement, relecture), `tests/test_contrat.py` (25 tests), `DECISIONS.md` §32, `DASHBOARD_CONTRATS_DIR` dans `config.py`, `contrats/` ignoré. Un seul vocabulaire de confiance depuis la détection (`fiable`, `à vérifier`, `ambigu`), rôle `ignorée` accentué. Suite : 111 tests OK. |
+| 10/12/2026 | `scripts/prouver_formules.py` : la preuve des formules sans valeur devient rejouable (5 contrôles, classeur temporaire effacé, code 0 constaté), avec une ligne dans `AGENT.md` §5. La suite reste à 135 tests. |
 | 10/12/2026 | Relecture de cette correction : commentaires et docstring raccourcis, `detecter_feuille` compare à `FIABLE` au lieu du texte `"fiable"`, les deux tests de refus de confiance fusionnés en un seul (`sûre`, `haute`, `moyenne`, `basse`), le test du vocabulaire unique construit un seul contrat à trois colonnes. Comportement vérifié inchangé : 24 tests pour T1.3, 110 au total. Commit `6d3dd68`, CI verte. |
 | 10/12/2026 | **T1.4** : `backend/app/importation.py` (`lister_feuilles`, `FichierRefuse` avec ses 7 codes), `tests/test_importation.py` (17 tests), `DASHBOARD_TAILLE_MAX_MO` dans `config.py`, `DECISIONS.md` §33. Mesure réelle : les 5 classeurs lus, 9 feuilles listées, 2 feuilles vides nommées. Suite : 127 tests OK. |
 | 10/12/2026 | **T1.5** : `analyser_colonnes` dans `backend/app/detection.py` (colonnes vides, colonnes remplies sans intitulé, en lettres Excel), `DECISIONS.md` §34, 5 tests de plus dans `tests/test_detection.py`. Kit : alerte `A, G` sur le fichier `01` ; mesure inchangée (0 écart). Suite : 132 tests OK. |
@@ -224,6 +226,7 @@ Ces trois fichiers appartiennent à l'utilisateur : ne pas les committer sans de
 .venv/Scripts/python scripts/etat_phase0.py; echo "CODE=$?"
 .venv/Scripts/python scripts/mesurer_detection.py; echo "CODE=$?"
 .venv/Scripts/python scripts/mesurer_detection.py --kit; echo "CODE=$?"
+.venv/Scripts/python scripts/prouver_formules.py; echo "CODE=$?"
 .venv/Scripts/python scripts/inventaire.py --dossier corpus/phase-0/fichiers-utilisateur --sortie rapports/inventaire.md
 .venv/Scripts/python scripts/comparer_verite_terrain.py --rapport rapports/inventaire-kit.md
 ```

@@ -60,6 +60,9 @@ Depuis la racine du dépôt, dans Git Bash sous Windows :
 .venv/Scripts/python scripts/mesurer_detection.py; echo "CODE=$?"
 .venv/Scripts/python scripts/mesurer_detection.py --kit; echo "CODE=$?"
 
+# preuve des formules sans valeur (décision 19) : 0 preuve tenue, 1 régression
+.venv/Scripts/python scripts/prouver_formules.py; echo "CODE=$?"
+
 # inventaire d'un dossier de classeurs (écrit un rapport Markdown)
 .venv/Scripts/python scripts/inventaire.py --dossier corpus/phase-0/fichiers-utilisateur --sortie rapports/inventaire.md
 

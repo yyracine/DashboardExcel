@@ -5,6 +5,8 @@
  * la page le dit au lieu d'afficher un état supposé bon.
  */
 
+import Link from "next/link";
+
 const API_URL = process.env.DASHBOARD_API_URL ?? "http://127.0.0.1:8000";
 
 // Sans cela, Next.js interrogerait le serveur à la construction et servirait
@@ -69,6 +71,10 @@ export default async function Page() {
           Cette page confirme que l&apos;interface et le serveur de calcul
           communiquent. Elle n&apos;affiche aucune donnée : les visuels viendront
           uniquement des fichiers que vous importerez.
+        </p>
+        <p>
+          <Link href="/zone">Choisir une feuille et corriger la zone</Link> —
+          écran E2, sur un classeur du dossier surveillé.
         </p>
       </section>
 

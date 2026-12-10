@@ -177,7 +177,7 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
  M tests/verite-terrain/06-sous-totaux-au-milieu.json (rempli par l'utilisateur)
 ```
 
-Fichiers de T1.2 non commités : `backend/app/lecture.py`, `backend/app/profilage.py`, `tests/test_profilage.py`, `DECISIONS.md` (§30, §31), `RESUME.md`, `AGENT.md`.
+T1.2 est commité et poussé (`52ae1f9`) : `backend/app/lecture.py`, `backend/app/profilage.py`, `backend/app/detection.py`, `tests/test_profilage.py`, `DECISIONS.md` (§30, §31), `RESUME.md`, `AGENT.md`. CI verte (run 48523610517).
 
 Ces trois fichiers appartiennent à l'utilisateur : ne pas les committer sans demande explicite (`AGENT.md` §3).
 

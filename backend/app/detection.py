@@ -50,10 +50,9 @@ RE_TOTAL = re.compile(
     r"^(sous[\s-]?total(?:ux)?|total(?: general)?|totaux?|sommes?|moyennes?)\b"
 )
 
-# Niveaux de confiance, du plus sûr au moins sûr. C'est le seul vocabulaire de
-# confiance du produit : l'écran l'affiche et le contrat l'enregistre tel quel
-# (décision 32). Un second vocabulaire obligerait à une traduction, et une
-# traduction peut se tromper.
+# Seul vocabulaire de confiance du produit : l'écran l'affiche, le contrat
+# l'enregistre tel quel (décision 32). Un second vocabulaire demanderait une
+# traduction, et une traduction peut se tromper.
 FIABLE = "fiable"
 A_VERIFIER = "à vérifier"
 AMBIGU = "ambigu"
@@ -452,7 +451,7 @@ def detecter_feuille(
                 f"en-tête décalé : {entete['ligne'] - 1} ligne(s) au-dessus de lui "
                 "(titre, commentaire ou ligne vide)"
             )
-        if entete["confiance"] != "fiable":
+        if entete["confiance"] != FIABLE:
             alertes.append(
                 f"en-tête peu sûr : {entete['confiance']} (score {entete['score']:.2f})"
             )

@@ -19,11 +19,9 @@ Règle tenue ici : **rien n'est inventé et rien n'est corrigé**.
   pour un contrat valide.
 
 Le vocabulaire est en français, comme le reste du produit : les types sont
-ceux du profilage (`entier`, `décimal`, `date`, `texte`, `booléen`, `mixte`), et
-la confiance est celle de la détection (`fiable`, `à vérifier`, `ambigu`),
-importée depuis `detection.py` : le même tuple, pas une copie.
-La correspondance avec l'exemple anglais de la spécification est écrite dans
-`DECISIONS.md` §32.
+ceux du profilage (`entier`, `décimal`, `date`, `texte`, `booléen`, `mixte`) ;
+la confiance est `CONFIANCE`, importée de `detection.py` et non recopiée
+(décision 32).
 
 Usage :
 
@@ -60,8 +58,6 @@ VERSION = 1
 
 TYPES = ("entier", "décimal", "date", "texte", "booléen", "mixte")
 ROLES = ("date", "dimension", "mesure", "ignorée")
-# `CONFIANCE` vient de `detection.py` : `fiable`, `à vérifier`, `ambigu`. Un seul
-# vocabulaire dans tout le produit, donc aucune correspondance à tenir à jour.
 
 RE_ZONE = re.compile(r"^[A-Z]{1,3}[1-9][0-9]*:[A-Z]{1,3}[1-9][0-9]*$")
 RE_DATE_UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")

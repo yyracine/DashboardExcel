@@ -25,6 +25,7 @@ RACINE = Path(__file__).resolve().parents[1]
 if str(RACINE) not in sys.path:
     sys.path.insert(0, str(RACINE))
 
+from backend.app import detection  # noqa: E402
 from backend.app.contrat import (  # noqa: E402
     CONFIANCE,
     ContratInvalide,
@@ -106,19 +107,20 @@ class TestConstruction(unittest.TestCase):
 
     def test_un_seul_vocabulaire_de_confiance(self) -> None:
         # La confiance du contrat vient de la détection T1.1 : le même tuple,
-        # pas une copie. Chaque niveau accepté par l'un est accepté par l'autre.
-        from backend.app import detection
-
+        # pas une copie, donc chaque niveau de la détection est accepté.
         self.assertIs(CONFIANCE, detection.CONFIANCE)
-        for niveau in CONFIANCE:
-            contrat = construire_contrat(
-                fichier="f.xlsx",
-                feuille="Feuille 1",
-                zone="A1:B2",
-                colonnes=[colonne(confiance=niveau)],
-                cree_le=CREE_LE,
-            )
-            self.assertEqual(contrat["colonnes"][0]["confiance"], niveau)
+        contrat = construire_contrat(
+            fichier="f.xlsx",
+            feuille="Feuille 1",
+            zone="A1:B2",
+            colonnes=[
+                colonne(nom=niveau, confiance=niveau) for niveau in CONFIANCE
+            ],
+            cree_le=CREE_LE,
+        )
+        self.assertEqual(
+            [c["confiance"] for c in contrat["colonnes"]], list(CONFIANCE)
+        )
 
     def test_tous_les_problemes_sont_listes(self) -> None:
         contrat = contrat_valide()
@@ -151,16 +153,12 @@ class TestRefus(unittest.TestCase):
         problemes = self.modifier(["colonnes", 1, "role"], "axe")
         self.assertTrue(any("colonnes[1].role" in p for p in problemes))
 
-    def test_confiance_inconnue(self) -> None:
-        problemes = self.modifier(["colonnes", 1, "confiance"], "sûre")
-        self.assertTrue(any("confiance" in p for p in problemes))
-
-    def test_ancien_vocabulaire_de_confiance_refuse(self) -> None:
-        # « haute », « moyenne » et « basse » ont été retirés : une note de
-        # confiance qui parle une autre langue obligerait à la traduire.
-        for ancien in ("haute", "moyenne", "basse"):
-            problemes = self.modifier(["colonnes", 1, "confiance"], ancien)
-            self.assertTrue(any("confiance" in p for p in problemes), ancien)
+    def test_confiance_hors_vocabulaire_refusee(self) -> None:
+        # « haute », « moyenne » et « basse » sont l'ancien vocabulaire : une
+        # note de confiance qui parle une autre langue obligerait à la traduire.
+        for valeur in ("sûre", "haute", "moyenne", "basse"):
+            problemes = self.modifier(["colonnes", 1, "confiance"], valeur)
+            self.assertTrue(any("confiance" in p for p in problemes), valeur)
 
     def test_role_ignoree_avec_accent(self) -> None:
         contrat = construire_contrat(

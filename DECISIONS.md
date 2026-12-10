@@ -521,4 +521,4 @@ Règles tenues :
 .venv/Scripts/python -m unittest discover -s tests -p "test_contrat.py" -v
 ```
 
-**Limites** : 25 tests couvrent la forme du contrat, chaque refus du schéma, l'absence de confiance par défaut, la liste complète des problèmes, l'aller-retour sauvegarde/relecture, le refus d'écrasement, l'absence de fichier temporaire après écriture, et des messages d'erreur qui ne citent pas le chemin du fichier. Aucun test ne lit un classeur.
+**Limites** : 24 tests couvrent la forme du contrat, chaque refus du schéma, l'absence de confiance par défaut, la liste complète des problèmes, l'aller-retour sauvegarde/relecture, le refus d'écrasement, l'absence de fichier temporaire après écriture, et des messages d'erreur qui ne citent pas le chemin du fichier. Aucun test ne lit un classeur.

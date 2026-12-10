@@ -683,6 +683,10 @@ def _lire_onglet(formules, onglet) -> dict:
         "formules": _formules(formules[onglet.title]),
         "dimensions": onglet.dimensions,
         "etat": "masquée" if onglet.sheet_state != "visible" else "visible",
+        # Point de départ des numéros de série de dates : 1900 pour un classeur
+        # Windows, 1904 pour un classeur Mac. Il est dans le fichier, il ne se
+        # suppose pas (décision 20).
+        "epoch": onglet.parent.epoch,
     }
 
 
@@ -690,7 +694,8 @@ def lire_feuille(chemin: str | Path, feuille: str) -> dict | None:
     """Matière d'une feuille désignée par son nom. `None` si elle n'existe pas.
 
     Sert à l'écran E2 (tâche T1.6), qui analyse une seule feuille, celle que
-    l'utilisateur a choisie. Les deux lectures du classeur sont fermées.
+    l'utilisateur a choisie, et au traitement des dates (T1.7), qui a besoin
+    des valeurs brutes d'une colonne. Les deux lectures sont fermées.
     """
     chemin = Path(chemin)
     valeurs = openpyxl.load_workbook(chemin, data_only=True)

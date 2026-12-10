@@ -234,13 +234,17 @@ def apercu(grille: list[list], zone: dict | None) -> dict:
     }
 
 
-def etat_feuille(
+def lire_fichier(
     fichier: str,
     feuille: str,
     correction: dict | None = None,
     dossier: str | Path | None = None,
 ) -> dict:
-    """État de la feuille choisie : détection, ou zone corrigée par l'utilisateur.
+    """Feuille lue une seule fois : état affichable, grille brute, origine des dates.
+
+    `etat` est ce que l'écran montre. `grille` et `epoch` servent aux modules
+    qui ont besoin des valeurs brutes, comme le traitement des dates (T1.7) :
+    le point de départ des numéros de série vient du classeur (décision 20).
 
     `correction` est le dictionnaire des cinq champs de `CHAMPS`. Sans lui, la
     détection propose ; avec lui, la zone demandée s'applique telle quelle et
@@ -269,17 +273,28 @@ def etat_feuille(
         "formules": lu["formules"],
     }
     if correction is None:
-        resultat = detecter_feuille(lu["grille"], **options)
+        etat = detecter_feuille(lu["grille"], **options)
         origine = "détection"
     else:
         plage, entete_ligne = valider_zone(
             correction, zone_utilisee(lu["grille"]), fichier
         )
-        resultat = detecter_feuille(
+        etat = detecter_feuille(
             lu["grille"], entete_ligne=entete_ligne, plage=plage, **options
         )
         origine = "vous"
 
-    resultat["origine"] = origine
-    resultat["apercu"] = apercu(lu["grille"], resultat["zone_utilisee"])
-    return resultat
+    etat["origine"] = origine
+    etat["apercu"] = apercu(lu["grille"], etat["zone_utilisee"])
+    return {"etat": etat, "grille": lu["grille"], "epoch": lu["epoch"]}
+
+
+def etat_feuille(
+    fichier: str,
+    feuille: str,
+    correction: dict | None = None,
+    dossier: str | Path | None = None,
+) -> dict:
+    """État de la feuille choisie : détection, ou zone corrigée par l'utilisateur."""
+    lu = lire_fichier(fichier, feuille, correction=correction, dossier=dossier)
+    return lu["etat"]

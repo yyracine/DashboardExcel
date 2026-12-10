@@ -648,3 +648,46 @@ curl -s -X POST http://127.0.0.1:8000/zone -H "content-type: application/json" -
 Contrôlé à l'écran, sur `http://127.0.0.1:3000/zone`, le 10/12/2026 : `PANNES.xlsx`, feuille `Pannes`, zone `A1:H57`, en-tête ligne 1, confiance `fiable`, score 0.94, 56 lignes retenues ; après correction `1 / 2 / 40 / 1 / 4`, zone `A1:D40`, « zone définie par vous », 39 lignes retenues, aucune trace de score ; une correction avec la dernière ligne 99 affiche « « PANNES.xlsx » : la dernière ligne (99) dépasse la dernière ligne de valeurs (57) » et laisse la zone précédente en place.
 
 **Limites** : 15 tests dans `test_ecran.py` — liste sans chemin, format non lu nommé, fiche `.md` tue, dossier vide, feuilles listées, classeur illisible, nom hors dossier, détection avec aperçu, aperçu fidèle au classeur, aperçu borné, feuille absente, zone corrigée appliquée, en-tête sans score, sept corrections refusées avec leur limite, champ non entier refusé. Ces tests ne prouvent pas l'affichage : c'est la lecture à l'écran qui le fait.
+
+## 36. Les dates : lire le numéro de série, poser la question, ne convertir qu'après la réponse
+
+T1.7 demande trois choses : les dates, les numéros de série Excel, et une question explicite quand jour et mois sont indiscernables. Le fichier `03` du kit contient les trois numéros de série attendus (`46093`, `46096`, `46101`), stockés en nombres : le détecteur les lisait comme des nombres. `profilage.date_ecrite` signalait déjà l'ambiguïté jour/mois, mais personne ne pouvait y répondre.
+
+**Décision** : le traitement vit dans `backend/app/dates.py`, sans écran pour l'instant. Deux routes le servent : `GET /dates?fichier=…&feuille=…&colonne=A` donne les faits et les questions, `POST /dates` applique les réponses. La question sera affichée par l'écran E3 (T1.8) : c'est sa place, une colonne à la fois.
+
+- **Le point de départ vient du classeur.** `lire_feuille` rend `epoch`, lu par openpyxl dans le fichier : 1900 pour un classeur Windows, 1904 pour un classeur Mac. Rien n'est supposé (décision 20). La conversion est celle d'Excel, y compris son 29 février 1900 inexistant : le numéro 60 vaut le 28 février, et tout ce qui suit est décalé d'un jour.
+- **Un nombre n'est proposé comme date que si la colonne porte déjà une date**, réelle ou écrite. Sinon, un montant de 46 093 deviendrait une date. Quand une colonne ne contient que des nombres, aucune question n'est posée et une alerte le dit.
+- **L'ambiguïté se demande, elle ne se tranche pas.** La question jour/mois porte les deux lectures et leur date : `03/04/2026` donne `03/04/2026` en `jj/mm` et `04/03/2026` en `mm/jj`. Aucun défaut n'est écrit, donc aucune réponse ne part sans vous.
+- **Rien n'est converti sans réponse.** Sans réponse, une date ambiguë et un numéro de série restent tels quels, et `restantes` porte la raison de chacun. Une date écrite non ambiguë est convertie, et la conversion est nommée dans `conversions` avec sa règle.
+- **Aucun fichier n'est modifié.** Le résultat est une liste de conversions, que l'écran et le contrat de dataset garderont : c'est réversible parce que rien n'a été écrit.
+- **Une réponse inconnue est refusée, pas ignorée.** `jour_mois` hors `jj/mm`/`mm/jj`, ou `series` qui n'est pas un booléen, donne un refus de code `reponse`. Sinon, une faute de frappe passerait pour « pas encore répondu » et la raison affichée serait fausse.
+- **Une date écrite sans ambiguïté n'est pas attribuée à un ordre.** Sa conversion porte la règle « date écrite, sans ambiguïté », jamais « (jj/mm) » alors qu'aucune question n'a été posée.
+- **Un seul analyseur de dates écrites.** `profilage.date_ecrite` reçoit `ordre` (`jj/mm` par défaut, `mm/jj` après réponse). Deux analyseurs donneraient deux lectures possibles du même texte.
+- **Une seule lecture du classeur.** `ecran.lire_fichier` rend l'état, la grille et `epoch` ; `etat_feuille` en est maintenant l'enveloppe.
+
+**Raisons** : la spécification demande une conversion explicite et une confirmation en cas d'ambiguïté ; la règle du projet interdit de choisir à votre place. Un 46 093 affiché tel quel est faux ; un 46 093 transformé sans le dire serait pire.
+
+**Conséquences assumées**
+
+- **Répondre `mm/jj` peut rendre une valeur illisible** : `31/12/2026` n'existe pas dans cet ordre. Elle est nommée dans `restantes`, jamais corrigée.
+- **Une heure est perdue** : un numéro de série comme `46093.5` désigne un jour et une heure ; ce module ne garde que le jour, et l'alerte le dit. Les heures viendront si une tâche les demande.
+- **Aucun écran en T1.7** : la question attend E3. En attendant, elle se pose par l'API.
+- **Le classeur 1904 reste signalé, pas converti** par l'inventaire (décision 20) ; ici il est lu avec son point de départ, donc ses dates sont justes.
+- **Un `.csv` n'est pas couvert** : il n'a pas de système de dates ni de feuille.
+
+**Mesure sur le kit**
+
+- `03-dates-en-texte.xlsx`, feuille `Factures`, colonne `A` : 24 lignes, 4 vraies dates, 17 dates écrites, 3 numéros de série, 0 valeur illisible. Avec `jj/mm` et « oui » aux séries : 20 conversions, 0 valeur restante. Les trois séries donnent 12/03/2026, 15/03/2026 et 20/03/2026, exactement ce qu'attend le manifeste du kit.
+- `04-dates-ambigues.xlsx`, feuille `Relevés`, colonne `A` : 15 dates ambiguës, aucune série. La question montre les deux lectures ; avec `mm/jj`, 18 conversions et 0 valeur restante.
+
+**Vérifier**
+
+```
+.venv/Scripts/python -m unittest discover -s tests -p "test_dates.py" -v
+
+.venv/Scripts/python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+curl -s "http://127.0.0.1:8000/dates?fichier=03-dates-en-texte.xlsx&feuille=Factures&colonne=A"
+curl -s -X POST http://127.0.0.1:8000/dates -H "content-type: application/json" -d '{"fichier":"03-dates-en-texte.xlsx","feuille":"Factures","colonne":"A","jour_mois":"jj/mm","series":true}'
+```
+
+**Limites** : 17 tests dans `test_dates.py` et 1 de plus dans `test_profilage.py` pour la lecture `mm/jj`. Le point de départ 1904 est testé par `lire_serie` seulement : aucun vrai classeur Mac n'a été essayé. La question n'a pas encore d'écran.

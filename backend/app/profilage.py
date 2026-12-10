@@ -48,6 +48,14 @@ RE_JOUR_MOIS = re.compile(r"^(\d{1,2})\s+([a-z]+)\s+(\d{4})$")
 # donnée. Les confondre avec une valeur fausse salirait le compte des fautes.
 ABSENCES_ECRITES = {"-", "n/a", "n/d", "na", "nd", "non renseigne", "inconnu"}
 
+# Ordre de lecture d'une date écrite en chiffres : `03/04/2026` est le 3 avril
+# ou le 4 mars, et rien dans la cellule ne le dit. L'ordre par défaut est le
+# jour d'abord ; la question à poser à l'utilisateur est traitée par `dates.py`
+# (tâche T1.7).
+ORDRE_JOUR = "jj/mm"
+ORDRE_MOIS = "mm/jj"
+ORDRES = (ORDRE_JOUR, ORDRE_MOIS)
+
 SEUIL_MAJORITE = 0.6
 SEUIL_QUASI_VIDE = 0.05
 LIMITE_EXEMPLES = 10
@@ -107,8 +115,13 @@ def nombre_ecrit(valeur: Any) -> float | None:
     return -valeur_lue if negatif else valeur_lue
 
 
-def date_ecrite(valeur: Any) -> tuple[date, bool] | None:
-    """Lit une date écrite en texte. Le booléen dit si jour et mois sont ambigus."""
+def date_ecrite(valeur: Any, ordre: str = ORDRE_JOUR) -> tuple[date, bool] | None:
+    """Lit une date écrite en texte. Le booléen dit si jour et mois sont ambigus.
+
+    `ordre` vaut `jj/mm` (le défaut) ou `mm/jj` : c'est la réponse de
+    l'utilisateur, jamais une supposition. Une date ISO ou en toutes lettres
+    ne dépend pas de cet ordre.
+    """
     if not isinstance(valeur, str):
         return None
     t = normaliser(valeur)
@@ -121,7 +134,10 @@ def date_ecrite(valeur: Any) -> tuple[date, bool] | None:
     for motif in (RE_JJMM, RE_JJMM_TIRET):
         m = motif.match(t)
         if m:
-            jour, mois, annee = int(m.group(1)), int(m.group(2)), int(m.group(3))
+            premier, second, annee = int(m.group(1)), int(m.group(2)), int(m.group(3))
+            jour, mois = (
+                (second, premier) if ordre == ORDRE_MOIS else (premier, second)
+            )
             if annee < 100:
                 annee += 2000
             try:

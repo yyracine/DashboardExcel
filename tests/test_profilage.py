@@ -26,6 +26,7 @@ if str(RACINE) not in sys.path:
     sys.path.insert(0, str(RACINE))
 
 from backend.app.profilage import (  # noqa: E402
+    ORDRE_MOIS,
     date_ecrite,
     nombre_ecrit,
     profiler_colonne,
@@ -50,6 +51,14 @@ class TestLectureDesValeurs(unittest.TestCase):
         self.assertEqual(date_ecrite("03/04/2026"), (date(2026, 4, 3), True))
         self.assertIsNone(date_ecrite("32/13/2026"))
         self.assertIsNone(date_ecrite("pas une date"))
+
+    def test_date_lue_mois_d_abord(self) -> None:
+        # Réponse « mois/jour » (tâche T1.7) : la cellule ne change pas, seule
+        # sa lecture change. 31/12 n'a pas de mois 31 : illisible ainsi.
+        self.assertEqual(
+            date_ecrite("03/04/2026", ORDRE_MOIS), (date(2026, 3, 4), True)
+        )
+        self.assertIsNone(date_ecrite("31/12/2026", ORDRE_MOIS))
 
 
 class TestTypeEtCompletude(unittest.TestCase):

@@ -17,6 +17,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from . import config, ecran
+from .dates import analyser_fichier, appliquer_fichier
 from .importation import FichierRefuse
 
 app = FastAPI(title="Dashboard Excel — API locale", version="0.1.0")
@@ -39,6 +40,20 @@ class Correction(BaseModel):
     derniere_ligne: int
     premiere_colonne: int
     derniere_colonne: int
+
+
+class ReponsesDates(BaseModel):
+    """Réponses de l'utilisateur à la question des dates (tâche T1.7).
+
+    Un champ absent n'est pas une réponse : `None` veut dire « pas encore
+    répondu », et rien n'est converti dans ce cas.
+    """
+
+    fichier: str
+    feuille: str
+    colonne: str
+    jour_mois: str | None = None
+    series: bool | None = None
 
 
 def _reponse_refus(erreur: FichierRefuse) -> JSONResponse:
@@ -94,6 +109,29 @@ def zone(correction: Correction) -> dict:
             correction.fichier,
             correction.feuille,
             correction=correction.model_dump(),
+        )
+    except FichierRefuse as erreur:
+        return _reponse_refus(erreur)
+
+
+@app.get("/dates")
+def dates(fichier: str, feuille: str, colonne: str) -> dict:
+    """Faits et questions d'une colonne de dates. Rien n'est converti."""
+    try:
+        return analyser_fichier(fichier, feuille, colonne)
+    except FichierRefuse as erreur:
+        return _reponse_refus(erreur)
+
+
+@app.post("/dates")
+def dates_repondues(reponses: ReponsesDates) -> dict:
+    """Conversions permises par les réponses. Le classeur n'est pas modifié."""
+    try:
+        return appliquer_fichier(
+            reponses.fichier,
+            reponses.feuille,
+            reponses.colonne,
+            {"jour_mois": reponses.jour_mois, "series": reponses.series},
         )
     except FichierRefuse as erreur:
         return _reponse_refus(erreur)

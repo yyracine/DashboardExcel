@@ -47,7 +47,7 @@ Nommer le dossier `corpus/phase-0/kit-de-depart` reste permis dans `scripts/` (c
 Depuis la racine du dépôt, dans Git Bash sous Windows :
 
 ```
-# suite de tests complète (151 tests au 2026-12-10)
+# suite de tests complète (171 tests au 2026-12-10)
 .venv/Scripts/python -m unittest discover -s tests -v
 
 # un seul fichier de tests

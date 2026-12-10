@@ -47,7 +47,7 @@ Nommer le dossier `corpus/phase-0/kit-de-depart` reste permis dans `scripts/` (c
 Depuis la racine du dépôt, dans Git Bash sous Windows :
 
 ```
-# suite de tests complète (86 tests au 2026-12-10)
+# suite de tests complète (111 tests au 2026-12-10)
 .venv/Scripts/python -m unittest discover -s tests -v
 
 # un seul fichier de tests
@@ -73,7 +73,7 @@ Depuis la racine du dépôt, dans Git Bash sous Windows :
 cd frontend && npm run dev
 ```
 
-Variables d'environnement : `DASHBOARD_FICHIERS_DIR`, `DASHBOARD_RAPPORTS_DIR`, `DASHBOARD_API_URL`. Aucun chemin absolu dans le code.
+Variables d'environnement : `DASHBOARD_FICHIERS_DIR`, `DASHBOARD_RAPPORTS_DIR`, `DASHBOARD_CONTRATS_DIR`, `DASHBOARD_API_URL`. Aucun chemin absolu dans le code.
 
 ## 6. Git
 

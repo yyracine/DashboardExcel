@@ -462,3 +462,63 @@ T1.1 et T1.2 ont chacun écrit leurs quatre fonctions de lecture (`sans_accents`
 ```
 .venv/Scripts/python -m unittest discover -s tests
 ```
+
+## 32. Le contrat de dataset parle français, refuse les clés inconnues et ne s'écrase jamais
+
+La spécification (§6.1) donne un exemple de contrat en anglais : `source.file`, `columns[].name`, `type: "category"`, `role: "measure"`, `confidence: "high"`, `warnings`, `excludedRows`, `createdAt`. Le profilage T1.2, lui, nomme ses types en français (`entier`, `décimal`, `date`, `texte`, `booléen`, `mixte`). Faut-il copier l'exemple mot pour mot, garder le vocabulaire français, ou accepter un objet libre ?
+
+**Options**
+
+| Option | Conséquence |
+|---|---|
+| Recopier l'exemple anglais | Fidèle au document, mais deux vocabulaires de types dans le produit : le profil dit `décimal`, le contrat dirait `decimal`, et une traduction de plus peut se tromper. |
+| Vocabulaire français, schéma strict | Un seul vocabulaire du profil jusqu'au contrat. Le contrat s'écarte de la forme de l'exemple, et cet écart doit être écrit. |
+| Objet JSON libre, validé au minimum | Souple, mais une clé mal orthographiée disparaîtrait en silence : le contrat dirait moins que ce qu'on croit. |
+
+**Décision** : le contrat vit dans `backend/app/contrat.py`, en français, avec un schéma strict.
+
+| Spécification §6.1 | Contrat |
+|---|---|
+| `version` | `version` (1) |
+| `source.file` / `.sheet` / `.zone` | `source.fichier` / `.feuille` / `.zone` |
+| `columns[].name` | `colonnes[].nom` (l'en-tête tel qu'il est écrit) |
+| `columns[].label` | `colonnes[].intitule` |
+| `columns[].type` (`category`, `date`, `decimal`) | `colonnes[].type` (`texte`, `date`, `décimal`, …) |
+| `columns[].role` (`dimension`, `date`, `measure`) | `colonnes[].role` (`dimension`, `date`, `mesure`, `ignorée`) |
+| `columns[].confidence` (`high`, `medium`, `low`) | `colonnes[].confiance` (`fiable`, `à vérifier`, `ambigu` — ceux de la détection) |
+| `columns[].warnings` | `colonnes[].alertes` |
+| `excludedRows` | `lignes_exclues` |
+| `createdAt` | `cree_le` |
+
+**Correction du 10/12/2026 — un seul vocabulaire de confiance.** Le contrat disait `haute`, `moyenne`, `basse` alors que la détection T1.1 dit `fiable`, `à vérifier`, `ambigu` : la même idée sous deux vocabulaires, donc une traduction à tenir à jour et une erreur de traduction invisible. Le contrat reprend désormais le tuple de `detection.py` (`CONFIANCE = (FIABLE, A_VERIFIER, AMBIGU)`), importé et non recopié ; un test vérifie que c'est le même objet (`assertIs`) et que chaque niveau est accepté. Aucune table de correspondance ne subsiste. Le rôle `ignoree` est corrigé en `ignorée`, avec l'accent, comme `décimal` et `booléen` : un rôle s'affiche à l'écran, et une faute d'orthographe dans un choix visible n'a aucune raison d'être.
+
+Règles tenues :
+
+- **Toute clé est vérifiée.** Une clé inconnue est refusée, pas ignorée. Une version différente de 1 est refusée aussi : un contrat d'une autre version peut vouloir dire autre chose.
+- **Tous les problèmes sont listés** avec leur chemin (`colonnes[2].type`). Le premier ne cache pas les suivants.
+- **Aucune confiance par défaut.** `confiance` est obligatoire : sans elle, le contrat est incomplet, il n'est pas « fiable » par hypothèse.
+- `intitule` prend le texte de `nom` s'il n'est pas donné : c'est le même texte, donc rien d'inventé.
+- Deux colonnes dont les noms ne diffèrent que par la casse, les accents ou les espaces sont refusées : toute requête dessus serait ambiguë.
+- `source.fichier` est un **nom**, pas un chemin. Un chemin est refusé, pour qu'aucun chemin de la machine n'entre dans un contrat (décision 21).
+- `cree_le` est une date UTC terminée par `Z` : sans fuseau, l'heure ne veut rien dire.
+- La sauvegarde **valide d'abord**, **n'écrase jamais** (`EnregistrementRefuse`) et écrit par fichier temporaire puis renommage. Un demi-fichier ne peut pas passer pour un contrat.
+- Le **nom du fichier vient du contrat** (`ventes-2025-20261207101200.json`), pas de l'horloge : deux sauvegardes du même contrat visent le même fichier, et la seconde est refusée.
+- Le dossier par défaut est `contrats/` à la racine, déplaçable par `DASHBOARD_CONTRATS_DIR`, et ignoré par Git : un contrat décrit un fichier local et une validation locale.
+
+**Raisons** : le contrat est la source de vérité de tout le parcours. S'il parle deux langues de types, une erreur de traduction devient invisible ; s'il accepte des clés inconnues, il promet des champs que personne ne lit. Un refus explicite coûte une correction ; un champ ignoré coûte un dashboard faux.
+
+**Conséquences assumées**
+
+- L'exemple de la spécification n'est pas relu tel quel : un contrat écrit à la main en anglais est refusé. La correspondance est dans le tableau ci-dessus.
+- `category` n'existe pas comme type : une catégorie est un `texte` avec le rôle `dimension`. Si un vrai besoin de type « catégorie » apparaît (E3, T1.8), il faudra une décision et une version 2.
+- Les rôles sont limités à `dimension`, `mesure`, `date` et `ignorée`. Un rôle « identifiant » ou « pourcentage » n'existe pas encore : il sera ajouté avec un usage réel, pas avant.
+- Le versionnement de l'historique (plusieurs contrats pour un même fichier, retour arrière) est la tâche T1.11, pas celle-ci.
+- Aucun lien n'est encore fait avec un classeur : le contrat est construit à partir de données déjà lues (profilage T1.2). Le chaînon complet import → détection → profilage → contrat est la tâche T1.13.
+
+**Vérifier**
+
+```
+.venv/Scripts/python -m unittest discover -s tests -p "test_contrat.py" -v
+```
+
+**Limites** : 25 tests couvrent la forme du contrat, chaque refus du schéma, l'absence de confiance par défaut, la liste complète des problèmes, l'aller-retour sauvegarde/relecture, le refus d'écrasement, l'absence de fichier temporaire après écriture, et des messages d'erreur qui ne citent pas le chemin du fichier. Aucun test ne lit un classeur.

@@ -1,0 +1,346 @@
+#!/usr/bin/env python3
+"""Contrat de dataset — schéma, validation et sauvegarde (tâche T1.3).
+
+Le contrat est l'objet JSON produit à la validation des colonnes (écran E3 de
+la spécification, §6.1). Il dit ce que l'application sait du fichier : d'où
+viennent les données, quelles colonnes, avec quel type, quel rôle, quelle
+confiance et quelles alertes. Tout le reste du parcours s'appuie dessus.
+
+Règle tenue ici : **rien n'est inventé et rien n'est corrigé**.
+
+- Toute clé est vérifiée. Une clé inconnue est refusée, pas ignorée : un champ
+  qu'on ne comprend pas ne doit pas disparaître en silence.
+- Tout problème est listé, avec son chemin (`colonnes[2].type`), au lieu de
+  s'arrêter au premier : l'utilisateur voit tout ce qu'il doit corriger.
+- Aucune valeur de confiance n'est supposée. `confiance` est obligatoire : une
+  colonne sans confiance n'est pas « fiable » par défaut, elle est incomplète.
+- La sauvegarde valide d'abord, n'écrase jamais un contrat existant et écrit
+  par fichier temporaire : un fichier à moitié écrit ne peut pas être pris
+  pour un contrat valide.
+
+Le vocabulaire est en français, comme le reste du produit : les types sont
+ceux du profilage (`entier`, `décimal`, `date`, `texte`, `booléen`, `mixte`), et
+la confiance est celle de la détection (`fiable`, `à vérifier`, `ambigu`),
+importée depuis `detection.py` : le même tuple, pas une copie.
+La correspondance avec l'exemple anglais de la spécification est écrite dans
+`DECISIONS.md` §32.
+
+Usage :
+
+    from backend.app.contrat import construire_contrat, enregistrer_contrat
+
+    contrat = construire_contrat(
+        fichier="Ventes 2025.xlsx",
+        feuille="Ventes",
+        zone="A3:H4210",
+        colonnes=[
+            {"nom": "Region", "intitule": "Région", "type": "texte",
+             "role": "dimension", "confiance": "fiable"},
+        ],
+    )
+    enregistrer_contrat(contrat, dossier="contrats")
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Sequence
+
+from backend.app import config
+from backend.app.detection import CONFIANCE
+from backend.app.lecture import normaliser
+
+# Version du schéma. Un contrat d'une autre version est refusé, jamais relu
+# « au mieux » : une version inconnue peut vouloir dire autre chose.
+VERSION = 1
+
+TYPES = ("entier", "décimal", "date", "texte", "booléen", "mixte")
+ROLES = ("date", "dimension", "mesure", "ignorée")
+# `CONFIANCE` vient de `detection.py` : `fiable`, `à vérifier`, `ambigu`. Un seul
+# vocabulaire dans tout le produit, donc aucune correspondance à tenir à jour.
+
+RE_ZONE = re.compile(r"^[A-Z]{1,3}[1-9][0-9]*:[A-Z]{1,3}[1-9][0-9]*$")
+RE_DATE_UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+
+CLES_CONTRAT = ("version", "source", "colonnes", "lignes_exclues", "cree_le")
+CLES_SOURCE = ("fichier", "feuille", "zone")
+CLES_COLONNE = ("nom", "intitule", "type", "role", "confiance")
+
+
+class ContratInvalide(ValueError):
+    """Contrat refusé : la liste `problemes` dit tout ce qui ne va pas."""
+
+    def __init__(self, problemes: Sequence[str]) -> None:
+        self.problemes = list(problemes)
+        super().__init__("contrat invalide — " + " ; ".join(self.problemes))
+
+
+class EnregistrementRefuse(ValueError):
+    """Sauvegarde refusée : le fichier existe déjà, rien n'a été écrit."""
+
+
+# --------------------------------------------------------------------------
+# Validation : tout est vérifié, chaque problème est nommé
+# --------------------------------------------------------------------------
+
+def _est_entier_positif(valeur: Any) -> bool:
+    return isinstance(valeur, int) and not isinstance(valeur, bool) and valeur > 0
+
+
+def _est_texte_rempli(valeur: Any) -> bool:
+    return isinstance(valeur, str) and valeur.strip() != ""
+
+
+def _cles(
+    objet: dict,
+    attendues: Sequence[str],
+    optionnelles: Sequence[str],
+    chemin: str,
+    problemes: list[str],
+) -> None:
+    for cle in _manquantes(objet, attendues):
+        problemes.append(f"{chemin}.{cle} : clé obligatoire absente")
+    inconnues = sorted(set(objet) - set(attendues) - set(optionnelles))
+    for cle in inconnues:
+        problemes.append(f"{chemin}.{cle} : clé inconnue, refusée")
+
+
+def _manquantes(objet: dict, attendues: Sequence[str]) -> list[str]:
+    return [cle for cle in attendues if cle not in objet]
+
+
+def valider_contrat(contrat: Any) -> list[str]:
+    """Liste des problèmes du contrat. Liste vide = contrat valide.
+
+    Cette fonction ne lève rien : elle rend tout ce qu'elle a vu. C'est
+    `construire_contrat` et `enregistrer_contrat` qui refusent.
+    """
+    problemes: list[str] = []
+    if not isinstance(contrat, dict):
+        return ["contrat : un objet JSON est attendu"]
+    _cles(contrat, CLES_CONTRAT, (), "contrat", problemes)
+
+    version = contrat.get("version")
+    if not _est_entier_positif(version) or version != VERSION:
+        problemes.append(
+            f"contrat.version : {version!r} n'est pas la version lue par cette "
+            f"application ({VERSION})"
+        )
+
+    source = contrat.get("source")
+    if not isinstance(source, dict):
+        problemes.append("contrat.source : un objet est attendu")
+    else:
+        _cles(source, CLES_SOURCE, (), "contrat.source", problemes)
+        fichier = source.get("fichier")
+        if not _est_texte_rempli(fichier):
+            problemes.append("contrat.source.fichier : nom de fichier attendu")
+        elif "/" in fichier or "\\" in fichier:
+            problemes.append(
+                "contrat.source.fichier : un nom seul est attendu, pas un chemin"
+            )
+        if not _est_texte_rempli(source.get("feuille")):
+            problemes.append("contrat.source.feuille : nom de feuille attendu")
+        zone = source.get("zone")
+        if not isinstance(zone, str) or not RE_ZONE.match(zone):
+            problemes.append(
+                "contrat.source.zone : référence Excel attendue, par exemple A1:H51"
+            )
+
+    colonnes = contrat.get("colonnes")
+    if not isinstance(colonnes, list) or not colonnes:
+        problemes.append("contrat.colonnes : au moins une colonne est attendue")
+    else:
+        vus: dict[str, int] = {}
+        for i, colonne in enumerate(colonnes):
+            chemin = f"contrat.colonnes[{i}]"
+            if not isinstance(colonne, dict):
+                problemes.append(f"{chemin} : un objet est attendu")
+                continue
+            _cles(colonne, CLES_COLONNE, ("alertes",), chemin, problemes)
+            nom = colonne.get("nom")
+            if not _est_texte_rempli(nom):
+                problemes.append(f"{chemin}.nom : intitulé d'origine attendu")
+            else:
+                cle = normaliser(nom)
+                if cle in vus:
+                    problemes.append(
+                        f"{chemin}.nom : « {nom} » répète la colonne {vus[cle]} "
+                        "(casse, accents et espaces ne distinguent pas deux colonnes)"
+                    )
+                else:
+                    vus[cle] = i
+            if not _est_texte_rempli(colonne.get("intitule")):
+                problemes.append(f"{chemin}.intitule : intitulé affiché attendu")
+            if colonne.get("type") not in TYPES:
+                problemes.append(
+                    f"{chemin}.type : {colonne.get('type')!r} n'est pas un type connu "
+                    f"({', '.join(TYPES)})"
+                )
+            if colonne.get("role") not in ROLES:
+                problemes.append(
+                    f"{chemin}.role : {colonne.get('role')!r} n'est pas un rôle connu "
+                    f"({', '.join(ROLES)})"
+                )
+            if colonne.get("confiance") not in CONFIANCE:
+                problemes.append(
+                    f"{chemin}.confiance : {colonne.get('confiance')!r} n'est pas "
+                    f"une confiance connue ({', '.join(CONFIANCE)})"
+                )
+            alertes = colonne.get("alertes", [])
+            if not isinstance(alertes, list):
+                problemes.append(f"{chemin}.alertes : une liste est attendue")
+            else:
+                for j, alerte in enumerate(alertes):
+                    if not _est_texte_rempli(alerte):
+                        problemes.append(
+                            f"{chemin}.alertes[{j}] : texte d'alerte attendu"
+                        )
+
+    exclues = contrat.get("lignes_exclues")
+    if not isinstance(exclues, list):
+        problemes.append("contrat.lignes_exclues : une liste est attendue")
+    else:
+        vues: set[int] = set()
+        for i, ligne in enumerate(exclues):
+            if not _est_entier_positif(ligne):
+                problemes.append(
+                    f"contrat.lignes_exclues[{i}] : numéro de ligne attendu, "
+                    "entier strictement positif"
+                )
+            elif ligne in vues:
+                problemes.append(
+                    f"contrat.lignes_exclues[{i}] : la ligne {ligne} est exclue deux fois"
+                )
+            else:
+                vues.add(ligne)
+
+    cree_le = contrat.get("cree_le")
+    if not isinstance(cree_le, str) or not RE_DATE_UTC.match(cree_le):
+        problemes.append(
+            "contrat.cree_le : date UTC attendue, par exemple 2026-12-07T10:12:00Z"
+        )
+
+    return problemes
+
+
+# --------------------------------------------------------------------------
+# Construction
+# --------------------------------------------------------------------------
+
+def _maintenant() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def construire_contrat(
+    *,
+    fichier: str,
+    feuille: str,
+    zone: str,
+    colonnes: Sequence[dict],
+    lignes_exclues: Sequence[int] = (),
+    cree_le: str | None = None,
+) -> dict:
+    """Assemble le contrat et le valide. Lève `ContratInvalide` s'il manque quelque chose.
+
+    `intitule` prend par défaut le texte de `nom` : le même texte, donc rien
+    d'inventé. `confiance` n'a pas de valeur par défaut : elle vient de la
+    validation des colonnes, ou le contrat est refusé.
+    """
+    contrat = {
+        "version": VERSION,
+        "source": {"fichier": fichier, "feuille": feuille, "zone": zone},
+        "colonnes": [
+            {
+                "nom": colonne.get("nom"),
+                "intitule": colonne.get("intitule", colonne.get("nom")),
+                "type": colonne.get("type"),
+                "role": colonne.get("role"),
+                "confiance": colonne.get("confiance"),
+                "alertes": list(colonne.get("alertes", [])),
+            }
+            for colonne in colonnes
+        ],
+        "lignes_exclues": list(lignes_exclues),
+        "cree_le": cree_le or _maintenant(),
+    }
+    problemes = valider_contrat(contrat)
+    if problemes:
+        raise ContratInvalide(problemes)
+    return contrat
+
+
+# --------------------------------------------------------------------------
+# Sauvegarde et relecture
+# --------------------------------------------------------------------------
+
+def nom_fichier_contrat(contrat: dict) -> str:
+    """Nom de fichier déduit du contrat : fichier source et date de création.
+
+    Le nom vient du contrat, pas de l'horloge : deux sauvegardes du même
+    contrat visent le même fichier, et la seconde est refusée au lieu
+    d'écraser la première.
+    """
+    base = Path(str(contrat["source"]["fichier"]).strip()).stem
+    base = re.sub(r"[^a-z0-9]+", "-", normaliser(base)).strip("-") or "dataset"
+    horodatage = re.sub(r"[^0-9]", "", str(contrat["cree_le"]))
+    return f"{base}-{horodatage}.json"
+
+
+def enregistrer_contrat(
+    contrat: dict,
+    chemin: str | Path | None = None,
+    dossier: str | Path | None = None,
+) -> Path:
+    """Écrit le contrat en JSON, après validation. Rend le chemin écrit.
+
+    - validation d'abord : un contrat invalide n'écrit aucun fichier ;
+    - aucun écrasement : si le fichier existe, `EnregistrementRefuse` ;
+    - écriture par fichier temporaire puis renommage : jamais de demi-fichier.
+    """
+    problemes = valider_contrat(contrat)
+    if problemes:
+        raise ContratInvalide(problemes)
+    if chemin is None:
+        racine = Path(dossier) if dossier is not None else config.CONTRATS_DIR
+        chemin = racine / nom_fichier_contrat(contrat)
+    chemin = Path(chemin)
+    if chemin.exists():
+        raise EnregistrementRefuse(
+            f"le fichier {chemin.name} existe déjà : aucun contrat n'est écrasé"
+        )
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    contenu = json.dumps(contrat, ensure_ascii=False, indent=2) + "\n"
+    temporaire = chemin.with_name(chemin.name + ".tmp")
+    try:
+        temporaire.write_text(contenu, encoding="utf-8", newline="\n")
+        os.replace(temporaire, chemin)
+    finally:
+        if temporaire.exists():
+            temporaire.unlink()
+    return chemin
+
+
+def charger_contrat(chemin: str | Path) -> dict:
+    """Relit un contrat enregistré. Lève `ContratInvalide` s'il ne tient pas le schéma.
+
+    Le message ne cite pas le chemin du fichier : une erreur ne doit pas
+    promener un chemin de la machine dans un rapport ou un écran.
+    """
+    chemin = Path(chemin)
+    try:
+        contenu = json.loads(chemin.read_text(encoding="utf-8"))
+    except OSError:
+        raise ContratInvalide(["lecture : fichier illisible"]) from None
+    except json.JSONDecodeError as erreur:
+        raise ContratInvalide(
+            [f"lecture : JSON invalide (ligne {erreur.lineno})"]
+        ) from None
+    problemes = valider_contrat(contenu)
+    if problemes:
+        raise ContratInvalide(problemes)
+    return contenu

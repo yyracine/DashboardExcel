@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Tests du contrat de dataset — tâche T1.3.
+
+Aucun classeur : le contrat est écrit dans le test. La sauvegarde va dans un
+dossier temporaire, jamais dans `contrats/`.
+
+    .venv/Scripts/python -m unittest discover -s tests -p "test_contrat.py" -v
+
+Ce qui est vérifié : la forme du contrat construit, chaque refus du schéma
+(type, rôle, confiance, doublon, zone, version, clé inconnue, chemin, date),
+la sauvegarde qui valide d'abord, n'écrase rien et ne laisse pas de fichier
+temporaire. Ce qui n'est pas vérifié ici : le lien avec un vrai fichier Excel,
+qui arrive en T1.13.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+RACINE = Path(__file__).resolve().parents[1]
+if str(RACINE) not in sys.path:
+    sys.path.insert(0, str(RACINE))
+
+from backend.app.contrat import (  # noqa: E402
+    CONFIANCE,
+    ContratInvalide,
+    EnregistrementRefuse,
+    charger_contrat,
+    construire_contrat,
+    enregistrer_contrat,
+    nom_fichier_contrat,
+    valider_contrat,
+)
+
+CREE_LE = "2026-12-07T10:12:00Z"
+
+
+def colonne(**changements) -> dict:
+    base = {
+        "nom": "CA",
+        "intitule": "Chiffre d'affaires",
+        "type": "décimal",
+        "role": "mesure",
+        "confiance": "à vérifier",
+    }
+    base.update(changements)
+    return base
+
+
+def contrat_valide() -> dict:
+    return construire_contrat(
+        fichier="Ventes 2025.xlsx",
+        feuille="Ventes",
+        zone="A3:H4210",
+        colonnes=[
+            colonne(nom="Region", intitule="Région", type="texte", role="dimension", confiance="fiable"),
+            colonne(),
+        ],
+        cree_le=CREE_LE,
+    )
+
+
+class TestConstruction(unittest.TestCase):
+    def test_forme_du_contrat(self) -> None:
+        contrat = contrat_valide()
+        self.assertEqual(contrat["version"], 1)
+        self.assertEqual(
+            contrat["source"],
+            {"fichier": "Ventes 2025.xlsx", "feuille": "Ventes", "zone": "A3:H4210"},
+        )
+        self.assertEqual(contrat["cree_le"], CREE_LE)
+        self.assertEqual(len(contrat["colonnes"]), 2)
+        self.assertEqual(contrat["colonnes"][1]["alertes"], [])
+        self.assertEqual(contrat["lignes_exclues"], [])
+        self.assertEqual(valider_contrat(contrat), [])
+
+    def test_intitule_prend_le_texte_du_nom(self) -> None:
+        sans_intitule = colonne()
+        del sans_intitule["intitule"]
+        contrat = construire_contrat(
+            fichier="f.xlsx",
+            feuille="Feuille 1",
+            zone="A1:B2",
+            colonnes=[sans_intitule],
+            lignes_exclues=[4],
+            cree_le=CREE_LE,
+        )
+        # Le même texte que l'en-tête, donc rien d'inventé.
+        self.assertEqual(contrat["colonnes"][0]["intitule"], "CA")
+        self.assertEqual(contrat["lignes_exclues"], [4])
+
+    def test_aucune_confiance_par_defaut(self) -> None:
+        with self.assertRaises(ContratInvalide) as capture:
+            construire_contrat(
+                fichier="f.xlsx",
+                feuille="Feuille 1",
+                zone="A1:B2",
+                colonnes=[{"nom": "CA", "type": "décimal", "role": "mesure"}],
+                cree_le=CREE_LE,
+            )
+        self.assertIn("confiance", str(capture.exception))
+
+    def test_un_seul_vocabulaire_de_confiance(self) -> None:
+        # La confiance du contrat vient de la détection T1.1 : le même tuple,
+        # pas une copie. Chaque niveau accepté par l'un est accepté par l'autre.
+        from backend.app import detection
+
+        self.assertIs(CONFIANCE, detection.CONFIANCE)
+        for niveau in CONFIANCE:
+            contrat = construire_contrat(
+                fichier="f.xlsx",
+                feuille="Feuille 1",
+                zone="A1:B2",
+                colonnes=[colonne(confiance=niveau)],
+                cree_le=CREE_LE,
+            )
+            self.assertEqual(contrat["colonnes"][0]["confiance"], niveau)
+
+    def test_tous_les_problemes_sont_listes(self) -> None:
+        contrat = contrat_valide()
+        contrat["colonnes"][0]["type"] = "montant"
+        contrat["colonnes"][1]["role"] = "axe"
+        problemes = valider_contrat(contrat)
+        self.assertEqual(len(problemes), 2)
+        self.assertTrue(any("colonnes[0].type" in p for p in problemes))
+        self.assertTrue(any("colonnes[1].role" in p for p in problemes))
+
+
+class TestRefus(unittest.TestCase):
+    def modifier(self, chemin: list, valeur) -> list:
+        contrat = contrat_valide()
+        cible = contrat
+        for cle in chemin[:-1]:
+            cible = cible[cle]
+        cible[chemin[-1]] = valeur
+        return valider_contrat(contrat)
+
+    def test_version_inconnue(self) -> None:
+        problemes = self.modifier(["version"], 2)
+        self.assertTrue(any("version" in p for p in problemes))
+
+    def test_type_inconnu(self) -> None:
+        problemes = self.modifier(["colonnes", 1, "type"], "montant")
+        self.assertTrue(any("colonnes[1].type" in p for p in problemes))
+
+    def test_role_inconnu(self) -> None:
+        problemes = self.modifier(["colonnes", 1, "role"], "axe")
+        self.assertTrue(any("colonnes[1].role" in p for p in problemes))
+
+    def test_confiance_inconnue(self) -> None:
+        problemes = self.modifier(["colonnes", 1, "confiance"], "sûre")
+        self.assertTrue(any("confiance" in p for p in problemes))
+
+    def test_ancien_vocabulaire_de_confiance_refuse(self) -> None:
+        # « haute », « moyenne » et « basse » ont été retirés : une note de
+        # confiance qui parle une autre langue obligerait à la traduire.
+        for ancien in ("haute", "moyenne", "basse"):
+            problemes = self.modifier(["colonnes", 1, "confiance"], ancien)
+            self.assertTrue(any("confiance" in p for p in problemes), ancien)
+
+    def test_role_ignoree_avec_accent(self) -> None:
+        contrat = construire_contrat(
+            fichier="f.xlsx",
+            feuille="Feuille 1",
+            zone="A1:B2",
+            colonnes=[colonne(role="ignorée")],
+            cree_le=CREE_LE,
+        )
+        self.assertEqual(contrat["colonnes"][0]["role"], "ignorée")
+        # La graphie sans accent n'est plus un rôle connu.
+        problemes = self.modifier(["colonnes", 1, "role"], "ignoree")
+        self.assertTrue(any("role" in p for p in problemes))
+
+    def test_colonne_en_double(self) -> None:
+        # Même nom à la casse et aux accents près : refusé, car deux colonnes
+        # indistinguables rendraient toute requête ambiguë.
+        problemes = self.modifier(["colonnes", 1, "nom"], "RÉGION")
+        self.assertTrue(any("répète" in p for p in problemes))
+
+    def test_zone_invalide(self) -> None:
+        problemes = self.modifier(["source", "zone"], "A1:H")
+        self.assertTrue(any("zone" in p for p in problemes))
+
+    def test_chemin_dans_le_champ_fichier(self) -> None:
+        problemes = self.modifier(["source", "fichier"], "C:/Users/moi/Ventes.xlsx")
+        self.assertTrue(any("chemin" in p for p in problemes))
+
+    def test_date_sans_utc(self) -> None:
+        problemes = self.modifier(["cree_le"], "2026-12-07T10:12:00")
+        self.assertTrue(any("cree_le" in p for p in problemes))
+
+    def test_ligne_exclue_invalide(self) -> None:
+        problemes = self.modifier(["lignes_exclues"], [0, 4])
+        self.assertTrue(any("lignes_exclues[0]" in p for p in problemes))
+
+    def test_ligne_exclue_en_double(self) -> None:
+        problemes = self.modifier(["lignes_exclues"], [4, 4])
+        self.assertTrue(any("deux fois" in p for p in problemes))
+
+    def test_cle_inconnue(self) -> None:
+        problemes = self.modifier(["note"], "ajoutée à la main")
+        self.assertTrue(any("clé inconnue" in p for p in problemes))
+
+    def test_liste_de_colonnes_vide(self) -> None:
+        problemes = self.modifier(["colonnes"], [])
+        self.assertTrue(any("colonne" in p for p in problemes))
+
+
+class TestSauvegarde(unittest.TestCase):
+    def test_aller_retour(self) -> None:
+        contrat = contrat_valide()
+        with tempfile.TemporaryDirectory() as dossier:
+            chemin = enregistrer_contrat(contrat, dossier=dossier)
+            self.assertEqual(chemin.name, "ventes-2025-20261207101200.json")
+            self.assertEqual(charger_contrat(chemin), contrat)
+            self.assertEqual(
+                json.loads(chemin.read_text(encoding="utf-8")), contrat
+            )
+            self.assertFalse(chemin.with_name(chemin.name + ".tmp").exists())
+
+    def test_nom_de_fichier_derive_du_contrat(self) -> None:
+        self.assertEqual(
+            nom_fichier_contrat(contrat_valide()), "ventes-2025-20261207101200.json"
+        )
+
+    def test_contrat_invalide_n_ecrit_rien(self) -> None:
+        contrat = contrat_valide()
+        contrat["colonnes"][0]["type"] = "montant"
+        with tempfile.TemporaryDirectory() as dossier:
+            with self.assertRaises(ContratInvalide):
+                enregistrer_contrat(contrat, dossier=dossier)
+            self.assertEqual(list(Path(dossier).iterdir()), [])
+
+    def test_aucun_ecrasement(self) -> None:
+        contrat = contrat_valide()
+        with tempfile.TemporaryDirectory() as dossier:
+            chemin = enregistrer_contrat(contrat, dossier=dossier)
+            avant = chemin.read_text(encoding="utf-8")
+            with self.assertRaises(EnregistrementRefuse):
+                enregistrer_contrat(contrat, dossier=dossier)
+            self.assertEqual(chemin.read_text(encoding="utf-8"), avant)
+
+    def test_chargement_d_un_json_invalide(self) -> None:
+        with tempfile.TemporaryDirectory() as dossier:
+            chemin = Path(dossier) / "casse.json"
+            chemin.write_text("{pas du json", encoding="utf-8")
+            with self.assertRaises(ContratInvalide) as capture:
+                charger_contrat(chemin)
+            self.assertIn("JSON invalide", str(capture.exception))
+            self.assertNotIn(dossier, str(capture.exception))
+
+    def test_chargement_d_un_fichier_absent(self) -> None:
+        with tempfile.TemporaryDirectory() as dossier:
+            with self.assertRaises(ContratInvalide) as capture:
+                charger_contrat(Path(dossier) / "absent.json")
+            self.assertIn("illisible", str(capture.exception))
+            self.assertNotIn(dossier, str(capture.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

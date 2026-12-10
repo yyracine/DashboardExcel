@@ -32,9 +32,10 @@ Le projet est découpé en phases. **La phase 0 est close** et **la phase 1 est 
 | `scripts/mesurer_detection.py` | **T1.1.** Met côte à côte le détecteur, la vérité terrain et l'inventaire. Niveaux `=`, `≠`, `…`, `·`, codes 0/1/2. |
 | `backend/app/lecture.py` | Lecture commune d'une valeur : forme affichable (toutes les décimales), vide, accents, normalisation. Une seule version, partagée par la détection et le profilage (décision 31). |
 | `backend/app/profilage.py` | **T1.2.** Profil d'une colonne : type, complétude, cardinalité, valeur fréquente, valeurs fautives avec leur ligne. Interprète pour classer, ne convertit rien (décision 30). |
-| `tests/` | 86 tests `unittest`, dont 7 pour la comparaison de gabarits, 14 pour la détection T1.1, 23 pour le profilage T1.2 et 2 pour la lecture commune. |
+| `backend/app/contrat.py` | **T1.3.** Contrat de dataset : schéma strict en français, un seul vocabulaire de confiance (`fiable`, `à vérifier`, `ambigu`, celui de la détection), validation qui liste tous les problèmes, sauvegarde JSON sans écrasement et relecture (décision 32). |
+| `tests/` | 111 tests `unittest`, dont 7 pour la comparaison de gabarits, 14 pour la détection T1.1, 23 pour le profilage T1.2, 2 pour la lecture commune et 25 pour le contrat T1.3. |
 | `.github/workflows/tests.yml` | Suite complète à chaque push, `ubuntu-latest` + Python 3.13, `timeout-minutes: 10` (décision 23). |
-| `DECISIONS.md` | 31 arbitrages, chacun avec les options, la décision, les raisons, les conséquences. |
+| `DECISIONS.md` | 32 arbitrages, chacun avec les options, la décision, les raisons, les conséquences. |
 | `corpus/phase-0/kit-de-depart/` | 10 classeurs fictifs avec 5 pièges, stables byte pour byte (SHA-256 `d4684841…92b4cc`). |
 
 ## 3. Le corpus
@@ -161,16 +162,18 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 | 10/12/2026 | Ouverture de la phase 1 par **T1.1** : `backend/app/detection.py` (zone utilisée, en-tête, score, confiance, alertes), `scripts/mesurer_detection.py`, `tests/test_detection.py` (14 tests) et `DECISIONS.md` §29. Mesure réelle : 0 écart contre l'inventaire sur 5 classeurs, 3 `=` contre le seul gabarit réel rempli, code 2. Kit `--kit` : code 0. Suite : 61 tests OK. Commit `0d08dfa`, CI verte. |
 | 10/12/2026 | **T1.2** : `backend/app/profilage.py`, `tests/test_profilage.py` (23 tests), `DECISIONS.md` §30. Contrôle sur la vraie colonne `SALAIRE ACTUEL` : décimal, 28/29, cardinalité 20, valeur fréquente `1859.1157652102197` trois fois. Suite : 84 tests OK. |
 | 10/12/2026 | Lecture commune : `backend/app/lecture.py` (décision 31). `detection.py` et `profilage.py` importent les mêmes fonctions ; la copie `:g` de la détection disparaît au profit de `repr`. Suite : 84 tests OK. Commit `52ae1f9`, CI verte. |
-| 10/12/2026 | `tests/test_lecture.py` : 2 tests qui empêchent une copie de lecture de revenir sans être vue (identité des fonctions ; comparaison du corps compilé, qui voit aussi une copie renommée). Suite : 86 tests OK. |
+| 10/12/2026 | `tests/test_lecture.py` : 2 tests qui empêchent une copie de lecture de revenir sans être vue (identité des fonctions ; comparaison du corps compilé, qui voit aussi une copie renommée). Commit `da030dd`, CI verte. Suite : 86 tests OK. |
+| 10/12/2026 | **T1.3** : `backend/app/contrat.py` (schéma strict, validation, sauvegarde sans écrasement, relecture), `tests/test_contrat.py` (25 tests), `DECISIONS.md` §32, `DASHBOARD_CONTRATS_DIR` dans `config.py`, `contrats/` ignoré. Un seul vocabulaire de confiance depuis la détection (`fiable`, `à vérifier`, `ambigu`), rôle `ignorée` accentué. Suite : 111 tests OK. |
 
 ## 8. Prochaine action
 
 1. **Remplir les quatre gabarits réels encore vides** (MASSE SALARIALE, MENAGER, PANNES, SALARIES), à la main et classeur ouvert : sans eux, `scripts/mesurer_detection.py` reste en code 2 et T1.1 ne peut pas être déclarée bonne.
 2. **Augmenter le corpus réel vers 15 classeurs** (décision 16) avant de conclure sur la détection.
-3. Puis **T1.3** : le schéma du contrat de dataset et sa sauvegarde, dont dépend tout le reste du parcours.
-4. Après chaque étape : `.venv/Scripts/python scripts/etat_phase0.py; echo "CODE=$?"` doit rester à **0**, et la suite de tests doit passer.
+3. **T1.3 est faite** : contrat de dataset et sa sauvegarde (décision 32).
+4. Puis **T1.4** : import du fichier et liste des feuilles, avec les erreurs (fichier protégé, corrompu, trop volumineux).
+5. Après chaque étape : `.venv/Scripts/python scripts/etat_phase0.py; echo "CODE=$?"` doit rester à **0**, et la suite de tests doit passer.
 
-## 9. Ce qui est modifié et non commité (au 09/12/2026)
+## 9. Ce qui est modifié et non commité (au 10/12/2026)
 
 ```
  M tests/verite-terrain/01-titre-et-commentaire.json   (rempli par l'utilisateur)
@@ -178,7 +181,9 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
  M tests/verite-terrain/06-sous-totaux-au-milieu.json (rempli par l'utilisateur)
 ```
 
-T1.2 est commité et poussé (`52ae1f9`) : `backend/app/lecture.py`, `backend/app/profilage.py`, `backend/app/detection.py`, `tests/test_profilage.py`, `DECISIONS.md` (§30, §31), `RESUME.md`, `AGENT.md`. CI verte (run 48523610517).
+T1.2 est commité et poussé (`52ae1f9`, puis `852e255` et `da030dd`) ; la CI est verte.
+
+Fichiers de T1.3 non commités : `backend/app/contrat.py`, `tests/test_contrat.py`, `backend/app/config.py`, `.gitignore`, `DECISIONS.md` (§32), `RESUME.md`, `AGENT.md`.
 
 Ces trois fichiers appartiennent à l'utilisateur : ne pas les committer sans demande explicite (`AGENT.md` §3).
 

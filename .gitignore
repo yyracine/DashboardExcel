@@ -8,6 +8,10 @@ __pycache__/
 # Rapports d'inventaire : régénérables
 rapports/
 
+# Contrats de dataset : propres à un fichier et à une validation locale.
+# Ils se régénèrent à la validation des colonnes, ils ne sont pas poussés.
+contrats/
+
 # Fichiers propres à l'outil de travail, pas au projet
 .cloud-attachments/
 .freebuff/

@@ -22,6 +22,8 @@ def _dossier(variable: str, defaut: Path) -> Path:
 
 FICHIERS_DIR = _dossier("DASHBOARD_FICHIERS_DIR", RACINE / "corpus" / "phase-0" / "fichiers-utilisateur")
 RAPPORTS_DIR = _dossier("DASHBOARD_RAPPORTS_DIR", RACINE / "rapports")
+# Contrats de dataset validés (tâche T1.3) : un fichier JSON par contrat.
+CONTRATS_DIR = _dossier("DASHBOARD_CONTRATS_DIR", RACINE / "contrats")
 
 # Le frontend tourne en local ; aucune autre origine n'est autorisée.
 ORIGINES_AUTORISEES = ["http://127.0.0.1:3000", "http://localhost:3000"]

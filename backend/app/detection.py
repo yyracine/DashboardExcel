@@ -50,6 +50,15 @@ RE_TOTAL = re.compile(
     r"^(sous[\s-]?total(?:ux)?|total(?: general)?|totaux?|sommes?|moyennes?)\b"
 )
 
+# Niveaux de confiance, du plus sûr au moins sûr. C'est le seul vocabulaire de
+# confiance du produit : l'écran l'affiche et le contrat l'enregistre tel quel
+# (décision 32). Un second vocabulaire obligerait à une traduction, et une
+# traduction peut se tromper.
+FIABLE = "fiable"
+A_VERIFIER = "à vérifier"
+AMBIGU = "ambigu"
+CONFIANCE = (FIABLE, A_VERIFIER, AMBIGU)
+
 # Seuils de confiance : ce sont des conventions, pas des vérités. Elles sont
 # écrites ici pour être discutées, pas enfouies dans une condition.
 SEUIL_FIABLE = 0.72
@@ -296,17 +305,17 @@ def detecter_entete(
     ecart = meilleur["score"] - (au_dessus[0]["score"] if au_dessus else 0.0)
     suivant = voisin(meilleur["ligne"] + 1)
     if deux_niveaux:
-        confiance = "à vérifier"
+        confiance = A_VERIFIER
     elif (
         meilleur["score"] >= SEUIL_FIABLE
         and ecart >= SEUIL_ECART_FIABLE
         and not (suivant and suivant["score"] >= meilleur["score"] - 0.10)
     ):
-        confiance = "fiable"
+        confiance = FIABLE
     elif meilleur["score"] >= SEUIL_A_VERIFIER:
-        confiance = "à vérifier"
+        confiance = A_VERIFIER
     else:
-        confiance = "ambigu"
+        confiance = AMBIGU
 
     return {
         "ligne": niveaux[0],

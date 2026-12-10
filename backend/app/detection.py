@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Iterable, Sequence
 
 import openpyxl
 from openpyxl.utils import get_column_letter
@@ -74,7 +74,7 @@ SEUIL_VOISIN_ENTETE = 0.60
 # Zone utilisée : la zone qui contient des valeurs, pas celle qu'Excel déclare
 # --------------------------------------------------------------------------
 
-def zone_utilisee(grille: Sequence[Sequence[Any]]) -> dict | None:
+def zone_utilisee(grille: Iterable[Sequence[Any]]) -> dict | None:
     """Bornes des cellules qui portent une valeur. `None` si la feuille est vide.
 
     La zone déclarée par Excel (`ws.dimensions`) peut être plus large : une

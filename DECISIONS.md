@@ -522,3 +522,51 @@ Règles tenues :
 ```
 
 **Limites** : 24 tests couvrent la forme du contrat, chaque refus du schéma, l'absence de confiance par défaut, la liste complète des problèmes, l'aller-retour sauvegarde/relecture, le refus d'écrasement, l'absence de fichier temporaire après écriture, et des messages d'erreur qui ne citent pas le chemin du fichier. Aucun test ne lit un classeur.
+
+## 33. L'import refuse un fichier par un motif nommé, avec une limite de 50 Mo
+
+La spécification (F1, écran E1) demande d'afficher « nom du fichier, taille, liste des feuilles détectées, nombre de lignes et de colonnes par feuille », et de refuser un fichier « protégé par mot de passe ou corrompu » par un message explicite. Elle ne dit ni la taille maximale, ni les formats lus, ni comment distinguer un fichier protégé d'un fichier corrompu.
+
+**Options**
+
+| Option | Conséquence |
+|---|---|
+| Une limite et une liste de formats choisies au hasard | Le comportement existe, mais personne ne sait d'où vient le chiffre, et le premier classeur réel trop gros est refusé sans recours. |
+| Aucune limite de taille | Aucun refus arbitraire, mais un fichier de 2 Go bloque l'écran sans explication. |
+| Limite écrite, réglable, et formats nommés | Le refus est prévisible et l'utilisateur peut relever la limite. Coût : une variable d'environnement de plus. |
+
+**Décision** : l'import vit dans `backend/app/importation.py`, avec `lister_feuilles` et l'erreur `FichierRefuse` (un `code` stable et une phrase).
+
+| Code | Cas | Ce que la phrase dit |
+|---|---|---|
+| `absent` | fichier introuvable, ou nom qui désigne un dossier | le fichier manque |
+| `verrou` | `~$budget.xlsx` | fichier de verrou d'Excel, aucune donnée |
+| `format` | extension hors `.xlsx` et `.xlsm`, ou contenu 97-2003 | les formats lus, ou la copie `.xlsx` à faire |
+| `taille` | au-delà de la limite | la taille du fichier et la limite |
+| `protege` | conteneur OLE2 avec `EncryptionInfo` ou `EncryptedPackage` | le classeur demande un mot de passe |
+| `corrompu` | ni zip lisible, ni classeur reconnu | le fichier est illisible |
+| `illisible` | droits d'accès refusés | la lecture est impossible |
+
+- La limite est **50 Mo**, réglable par `DASHBOARD_TAILLE_MAX_MO`, lue dans `config.py`. Une limite passée en argument sert aux tests : aucun test n'écrit 50 Mo.
+- **Protégé et corrompu se distinguent par les octets, pas par le message d'openpyxl** : un classeur chiffré est un conteneur OLE2 qui porte les flux `EncryptionInfo` et `EncryptedPackage` ; un fichier tronqué ou étranger ne les porte pas. Aucun des deux n'est ouvert.
+- `lister_feuilles` **ne choisit pas de feuille et ne cherche pas d'en-tête** : critère A2, l'analyse commence après le choix de l'utilisateur. La détection T1.1 est appelée ensuite, sur la feuille choisie.
+- Les nombres de lignes et de colonnes comptent les **valeurs**, via `zone_utilisee` de `detection.py`, pas la zone déclarée par Excel. Une feuille vide sort à `0 × 0` avec une alerte ; une feuille masquée est listée avec son état et une alerte.
+- Aucun chemin de la machine dans un message : seul le nom du fichier est cité (décision 21). Le dossier temporaire des tests n'apparaît dans aucune phrase.
+
+**Raisons** : un fichier refusé sans motif oblige l'utilisateur à deviner, et un motif faux (« corrompu » pour un classeur protégé) l'envoie réparer un fichier qui n'a rien. Un code stable permet à l'écran E1 d'afficher le bon état sans lire la phrase. Une limite écrite et réglable évite un refus opaque.
+
+**Conséquences assumées**
+
+- `.csv` est refusé à l'import, alors que l'inventaire de la phase 0 le lit (décision 10). Un CSV n'a pas de feuilles : il faudra une tâche et une décision pour l'écran E1. En attendant, le refus est explicite.
+- `.xls` reste non lu, comme dans l'inventaire : la phrase demande une copie `.xlsx`, elle ne convertit rien.
+- Le test du fichier protégé écrit un **en-tête OLE2 factice** : il vérifie la reconnaissance des marques, pas le déchiffrement d'un vrai classeur. Un vrai fichier chiffré se comporte comme le test tant qu'il porte ces marques.
+- Compter les lignes traverse toute la feuille : un classeur de 50 Mo proche de la limite peut prendre plusieurs secondes. Le critère A9 demande qu'aucun fichier ne provoque d'erreur non gérée, pas une vitesse ; la mesure sur un gros fichier viendra avec le corpus de 15.
+- Le verrou `~$…` est refusé à l'import avec un message, alors que l'inventaire l'ignore en silence (décision 25). Ce n'est pas une contradiction : un balayage de dossier peut passer, un fichier déposé à la main mérite une réponse.
+
+**Vérifier**
+
+```
+.venv/Scripts/python -m unittest discover -s tests -p "test_importation.py" -v
+```
+
+**Limites** : 17 tests couvrent la liste des feuilles, la feuille vide, la feuille masquée, le classeur sans feuille visible, la taille annoncée, `.xlsm`, et chaque refus avec son code et sa phrase. Aucun test ne lit un vrai classeur protégé ; la mesure sur les cinq fichiers réels a été faite à la main pendant la session.

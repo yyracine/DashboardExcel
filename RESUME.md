@@ -33,9 +33,10 @@ Le projet est découpé en phases. **La phase 0 est close** et **la phase 1 est 
 | `backend/app/lecture.py` | Lecture commune d'une valeur : forme affichable (toutes les décimales), vide, accents, normalisation. Une seule version, partagée par la détection et le profilage (décision 31). |
 | `backend/app/profilage.py` | **T1.2.** Profil d'une colonne : type, complétude, cardinalité, valeur fréquente, valeurs fautives avec leur ligne. Interprète pour classer, ne convertit rien (décision 30). |
 | `backend/app/contrat.py` | **T1.3.** Contrat de dataset : schéma strict en français, un seul vocabulaire de confiance (`fiable`, `à vérifier`, `ambigu`, celui de la détection), validation qui liste tous les problèmes, sauvegarde JSON sans écrasement et relecture (décision 32). |
-| `tests/` | 110 tests `unittest`, dont 7 pour la comparaison de gabarits, 14 pour la détection T1.1, 23 pour le profilage T1.2, 2 pour la lecture commune et 24 pour le contrat T1.3. |
+| `backend/app/importation.py` | **T1.4.** Import d'un classeur et liste des feuilles (état, lignes, colonnes, zone) ; refus nommés `absent`, `verrou`, `format`, `taille`, `protege`, `corrompu`, `illisible`, limite de 50 Mo réglable (décision 33). |
+| `tests/` | 127 tests `unittest`, dont 7 pour la comparaison de gabarits, 14 pour la détection T1.1, 23 pour le profilage T1.2, 2 pour la lecture commune, 24 pour le contrat T1.3 et 17 pour l'import T1.4. |
 | `.github/workflows/tests.yml` | Suite complète à chaque push, `ubuntu-latest` + Python 3.13, `timeout-minutes: 10` (décision 23). |
-| `DECISIONS.md` | 32 arbitrages, chacun avec les options, la décision, les raisons, les conséquences. |
+| `DECISIONS.md` | 33 arbitrages, chacun avec les options, la décision, les raisons, les conséquences. |
 | `corpus/phase-0/kit-de-depart/` | 10 classeurs fictifs avec 5 pièges, stables byte pour byte (SHA-256 `d4684841…92b4cc`). |
 
 ## 3. Le corpus
@@ -118,6 +119,22 @@ En incluant la ligne 30, qui est vide, la même colonne donne `complétude 97 % 
 
 Sur `05-nombres-en-texte.xlsx`, colonne B `Montant` : type `décimal`, 13 valeurs sur 14, 10 fautives dont « 1 234,56 » et « 987.5 » (nombres écrits en texte) et « 12 k€ » (non numérique : l'unité n'est pas multipliée). `n/a` et `-` sortent comme absences écrites, pas comme fautes.
 
+### 5 quater. T1.4 — import et liste des feuilles (10/12/2026)
+
+`backend/app/importation.py` : `lister_feuilles` rend le nom, la taille et les feuilles (état, lignes, colonnes, zone), ou lève `FichierRefuse` avec un code. 17 tests unitaires, aucun classeur du corpus.
+
+Sur les 5 fichiers réels, lu à la main pendant la session :
+
+| Classeur | Feuilles | Lecture |
+|---|---|---|
+| MASSE SALARIALE | 1 | `Masse salariale-Les sous-totaux`, 16 × 6, A2:F17 |
+| MENAGER POUR TCD- | 1 | `saisie`, 15 × 6, A1:F15 |
+| PANNES | 5 | `Pannes` 57 × 8 ; `nb services corrigé` et `sous totaux corrigé` 61 × 8 ; `Feuil2` et `Feuil3` vides, nommées en alerte |
+| SALARIES POUR TCD- | 1 | `LISTE SALARIES`, 29 × 10, A1:J29 |
+| VentesAgence | 1 | `Factures`, 48 × 6, A1:F48 |
+
+Ces nombres sont ceux de la zone qui porte des valeurs : ils donnent les mêmes bornes que la détection T1.1. Les deux feuilles vides de PANNES sont nommées, jamais retirées en silence.
+
 ## 6. Les décisions, en bref
 
 Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le travail quotidien :
@@ -142,6 +159,7 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 - §28 : la mesure va du gabarit vers l'inventaire ; le script montre, ne tranche pas.
 - §29 : le détecteur T1.1 vit dans `backend/app/detection.py`, séparé de l'inventaire ; deux lectures indépendantes se contrôlent ; la mesure sort en code 2 tant que les gabarits réels manquent.
 - §30 : le profil T1.2 interprète pour classer mais ne convertit rien ; il nomme les absences écrites à part ; `12 k€` reste non numérique ; un décimal s'affiche avec toutes ses décimales.
+- §33 : l'import T1.4 refuse par un code nommé (`absent`, `verrou`, `format`, `taille`, `protege`, `corrompu`, `illisible`) ; limite de 50 Mo réglable par `DASHBOARD_TAILLE_MAX_MO` ; protégé et corrompu distingués par les octets OLE2 ; aucune analyse avant le choix de la feuille.
 - `AGENT.md` §8 : `RESUME.md` ne cite **aucun hash de commit fixe** ; on écrit `git log -1 --oneline`, et « voir la page Actions » pour la CI. Seul le journal des sessions cite des hashes, car ils racontent un événement passé.
 
 ## 7. Historique des sessions
@@ -164,14 +182,15 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 | 10/12/2026 | Lecture commune : `backend/app/lecture.py` (décision 31). `detection.py` et `profilage.py` importent les mêmes fonctions ; la copie `:g` de la détection disparaît au profit de `repr`. Suite : 84 tests OK. Commit `52ae1f9`, CI verte. |
 | 10/12/2026 | `tests/test_lecture.py` : 2 tests qui empêchent une copie de lecture de revenir sans être vue (identité des fonctions ; comparaison du corps compilé, qui voit aussi une copie renommée). Commit `da030dd`, CI verte. Suite : 86 tests OK. |
 | 10/12/2026 | **T1.3** : `backend/app/contrat.py` (schéma strict, validation, sauvegarde sans écrasement, relecture), `tests/test_contrat.py` (25 tests), `DECISIONS.md` §32, `DASHBOARD_CONTRATS_DIR` dans `config.py`, `contrats/` ignoré. Un seul vocabulaire de confiance depuis la détection (`fiable`, `à vérifier`, `ambigu`), rôle `ignorée` accentué. Suite : 111 tests OK. |
-| 10/12/2026 | Relecture de cette correction : commentaires et docstring raccourcis, `detecter_feuille` compare à `FIABLE` au lieu du texte `"fiable"`, les deux tests de refus de confiance fusionnés en un seul (`sûre`, `haute`, `moyenne`, `basse`), le test du vocabulaire unique construit un seul contrat à trois colonnes. Comportement vérifié inchangé : 24 tests pour T1.3, 110 au total. |
+| 10/12/2026 | Relecture de cette correction : commentaires et docstring raccourcis, `detecter_feuille` compare à `FIABLE` au lieu du texte `"fiable"`, les deux tests de refus de confiance fusionnés en un seul (`sûre`, `haute`, `moyenne`, `basse`), le test du vocabulaire unique construit un seul contrat à trois colonnes. Comportement vérifié inchangé : 24 tests pour T1.3, 110 au total. Commit `6d3dd68`, CI verte. |
+| 10/12/2026 | **T1.4** : `backend/app/importation.py` (`lister_feuilles`, `FichierRefuse` avec ses 7 codes), `tests/test_importation.py` (17 tests), `DASHBOARD_TAILLE_MAX_MO` dans `config.py`, `DECISIONS.md` §33. Mesure réelle : les 5 classeurs lus, 9 feuilles listées, 2 feuilles vides nommées. Suite : 127 tests OK. |
 
 ## 8. Prochaine action
 
 1. **Remplir les quatre gabarits réels encore vides** (MASSE SALARIALE, MENAGER, PANNES, SALARIES), à la main et classeur ouvert : sans eux, `scripts/mesurer_detection.py` reste en code 2 et T1.1 ne peut pas être déclarée bonne.
 2. **Augmenter le corpus réel vers 15 classeurs** (décision 16) avant de conclure sur la détection.
-3. **T1.3 est faite** : contrat de dataset et sa sauvegarde (décision 32).
-4. Puis **T1.4** : import du fichier et liste des feuilles, avec les erreurs (fichier protégé, corrompu, trop volumineux).
+3. **T1.3 et T1.4 sont faites** : contrat de dataset (décision 32), import et liste des feuilles avec refus nommés (décision 33).
+4. Puis **T1.5** : lignes vides, lignes de totaux et colonnes vides. Une partie existe dans `detection.py` (lignes vides et totaux nommés) ; la colonne vide et la couverture de tests restent à faire.
 5. Après chaque étape : `.venv/Scripts/python scripts/etat_phase0.py; echo "CODE=$?"` doit rester à **0**, et la suite de tests doit passer.
 
 ## 9. Ce qui est modifié et non commité (au 10/12/2026)
@@ -182,9 +201,9 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
  M tests/verite-terrain/06-sous-totaux-au-milieu.json (rempli par l'utilisateur)
 ```
 
-T1.2 est commité et poussé (`52ae1f9`, puis `852e255` et `da030dd`) ; la CI est verte.
+T1.2 et T1.3 sont commités et poussés ; la CI est verte.
 
-Fichiers de T1.3 non commités : `backend/app/contrat.py`, `tests/test_contrat.py`, `backend/app/config.py`, `.gitignore`, `DECISIONS.md` (§32), `RESUME.md`, `AGENT.md`.
+Fichiers de T1.4 non commités : `backend/app/importation.py`, `tests/test_importation.py`, `backend/app/config.py` (`DASHBOARD_TAILLE_MAX_MO`), `backend/app/detection.py` (type de `zone_utilisee`), `DECISIONS.md` (§33), `RESUME.md`, `AGENT.md`.
 
 Ces trois fichiers appartiennent à l'utilisateur : ne pas les committer sans demande explicite (`AGENT.md` §3).
 

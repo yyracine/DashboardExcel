@@ -1,24 +1,51 @@
 """API locale du générateur de dashboard Excel.
 
-Phase 0 : uniquement le point de contrôle. La lecture des classeurs, la
-détection des colonnes et les agrégats arrivent en phase 1.
+Phase 0 : le point de contrôle. Phase 1 : l'écran E2 (choix de la feuille et
+correction de la zone) est servi par quatre routes de lecture et une route de
+correction, toutes construites sur `backend/app/ecran.py`.
+
+Aucune réponse ne porte un chemin de la machine (décision 21). Un refus est un
+code stable et une phrase en français : l'écran choisit son affichage, il ne
+devine pas à partir d'un texte technique (critère E3).
 """
 
 from __future__ import annotations
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
-from . import config
+from . import config, ecran
+from .importation import FichierRefuse
 
 app = FastAPI(title="Dashboard Excel — API locale", version="0.1.0")
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=config.ORIGINES_AUTORISEES,
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+
+class Correction(BaseModel):
+    """Les cinq nombres de la correction de zone, tels que l'écran les envoie."""
+
+    fichier: str
+    feuille: str
+    entete_ligne: int
+    premiere_ligne: int
+    derniere_ligne: int
+    premiere_colonne: int
+    derniere_colonne: int
+
+
+def _reponse_refus(erreur: FichierRefuse) -> JSONResponse:
+    """Refus nommé : un code stable pour l'écran, une phrase pour l'utilisateur."""
+    return JSONResponse(
+        status_code=400, content={"code": erreur.code, "message": str(erreur)}
+    )
 
 
 @app.get("/health")
@@ -33,3 +60,40 @@ def health() -> dict:
         "service": "dashboard-excel-api",
         "version": app.version,
     }
+
+
+@app.get("/fichiers")
+def fichiers() -> dict:
+    """Classeurs du dossier surveillé : nom et taille, aucun chemin."""
+    return ecran.lister_classeurs()
+
+
+@app.get("/feuilles")
+def feuilles(fichier: str) -> dict:
+    """Feuilles d'un classeur, ou refus nommé."""
+    try:
+        return ecran.feuilles_de(fichier)
+    except FichierRefuse as erreur:
+        return _reponse_refus(erreur)
+
+
+@app.get("/feuille")
+def feuille(fichier: str, feuille: str) -> dict:
+    """Détection proposée pour une feuille choisie, avec l'aperçu du haut."""
+    try:
+        return ecran.etat_feuille(fichier, feuille)
+    except FichierRefuse as erreur:
+        return _reponse_refus(erreur)
+
+
+@app.post("/zone")
+def zone(correction: Correction) -> dict:
+    """Analyse relancée sur la zone corrigée par l'utilisateur."""
+    try:
+        return ecran.etat_feuille(
+            correction.fichier,
+            correction.feuille,
+            correction=correction.model_dump(),
+        )
+    except FichierRefuse as erreur:
+        return _reponse_refus(erreur)

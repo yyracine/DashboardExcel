@@ -606,3 +606,45 @@ T1.5 demande de détecter et de signaler les lignes vides, les lignes de totaux 
 ```
 
 **Limites** : 22 tests dans `test_detection.py`, dont 8 pour T1.5 : colonne vide au milieu d'une zone qui commence en B, colonne remplie sans intitulé, tableau complet sans alerte de colonne, feuille vide sans colonne, deux sous-totaux plus un total général, une ligne de formule distincte d'une ligne vide, une colonne de formules qui n'est pas vide, et une formule seule au-delà de la zone qui n'ajoute rien. Ces tests ne prouvent pas la justesse sur de vrais classeurs : c'est le rôle de la mesure.
+
+## 35. L'écran E2 choisit la feuille et corrige la zone, sans rien inventer
+
+T1.6 demande l'écran E2 : la liste des feuilles, un aperçu du haut du tableau, la zone détectée surlignée, un encadré de confiance, et le réglage manuel de la ligne d'en-tête et de la plage. Le backend n'avait aucune route : `importation.lister_feuilles` et `detection.detecter_feuille` existaient, mais aucun chemin HTTP ne les exposait. L'écran E1 (dépôt du fichier) n'existe pas, et le plan ne le compte pas comme tâche : E2 n'avait donc aucun fichier à recevoir.
+
+**Décision** : le fichier se choisit dans le dossier surveillé, `DASHBOARD_FICHIERS_DIR`. L'écran liste les classeurs par leur nom et leur taille, jamais par un chemin (décision 21). Aucun dépôt de fichier n'est ajouté : cela demanderait `python-multipart`, une dépendance nouvelle, et reviendrait à construire E1 sans l'avoir décidé.
+
+- **Quatre routes de lecture, une de correction** : `GET /fichiers`, `GET /feuilles?fichier=…`, `GET /feuille?fichier=…&feuille=…`, `POST /zone`. Elles vivent dans `backend/app/ecran.py`, qui ne lit rien lui-même : il appelle `lister_feuilles` (T1.4) et `detecter_feuille` (T1.1). Un refus de fichier sort en HTTP 400 avec son code et sa phrase.
+- **Un nom, pas un chemin** : un nom qui contient un dossier ou remonte l'arborescence (`../budget.xlsx`) est refusé en `absent`. Un écran ne choisit pas un fichier hors du dossier prévu.
+- **La correction vit en Python** : cinq entiers — ligne d'en-tête, première et dernière ligne, première et dernière colonne — vérifiés par `valider_zone`. Chaque refus dit la limite réelle (« la dernière ligne (99) dépasse la dernière ligne de valeurs (57) »). Le navigateur n'a aucune règle.
+- **Une zone corrigée n'est pas une détection** : le résultat porte `origine: "vous"`, `entete.score` vaut `None` et l'alerte « en-tête fixé par vous » s'affiche. L'écran écrit « zone définie par vous » et n'affiche aucun score : reprendre le score d'une autre zone serait un chiffre inventé. Le vocabulaire de confiance ne change pas (décision 32) ; la correction ne lui ajoute aucune valeur, elle annonce son origine.
+- **La plage s'applique telle quelle** : `detecter_feuille` accepte `plage` et `entete_ligne`. La zone analysée va de la ligne d'en-tête à la dernière ligne demandée, et de la première à la dernière colonne. Une ligne vide à l'intérieur reste dite vide, une colonne sans valeur reste dite vide : rien n'est retiré en silence. L'alerte sur la zone déclarée par Excel ne se déclenche que pour une zone détectée : comparer une correction à la déclaration d'Excel n'aurait pas de sens.
+- **L'aperçu ne fabrique rien** : au plus 12 lignes et 12 colonnes depuis le début de la zone appliquée, chaque cellule rendue par `lecture.texte` — toutes les décimales, aucun arrondi, une cellule vide reste vide.
+- **Une seule lecture du classeur** : `lire_feuille` et `_lire_onglet` sont extraits de `detecter_classeur`, qui les utilise aussi. L'écran et la mesure lisent donc par le même chemin.
+- **Les fiches ne sont pas des erreurs** : `lister_classeurs` nomme un `.xls` ou un `.csv` déposé (« format non lu »), parce que l'utilisateur croit l'avoir déposé pour quelque chose. Une fiche `.md` reste tue : six lignes de documentation noieraient les vraies alertes.
+
+**Raisons** : la règle du projet est qu'aucun chiffre n'apparaît sans calcul et qu'aucun doute ne disparaît. Une zone corrigée à la main est un choix, pas une mesure : lui donner une confiance ou un score fabriquerait une autorité que personne n'a calculée. Et faire porter la validation par le serveur garde une seule règle, celle qui se teste.
+
+**Conséquences assumées**
+
+- **Pas de dépôt de fichier** : il faut poser le classeur dans le dossier surveillé avant d'ouvrir l'écran. C'est E1 qui changera cela, avec une décision et la dépendance qui va avec.
+- **Pas de test de la page** : le projet n'a aucun outil de test pour React. La page est vérifiée par `next build` (TypeScript) et par une lecture à l'écran, pas par la suite `unittest`.
+- **Un dossier lu à chaque appel** : `GET /fichiers` n'a pas de cache. Sur un dossier de quinze classeurs, c'est sans effet mesurable ; sur un dossier réseau lent, il faudra en reparler.
+- **`POST` entre dans les méthodes autorisées** : la correction part du navigateur vers le serveur local, avec `NEXT_PUBLIC_DASHBOARD_API_URL` comme adresse. Les origines restent limitées à `127.0.0.1:3000` et `localhost:3000`.
+- **Le bouton de poursuite n'existe pas** : l'étape suivante est l'écran E3 (T1.8). L'écran le dit au lieu d'afficher un bouton mort.
+- Le fichier `frontend/next-env.d.ts` est réécrit par `next dev` et par `next build` : c'est un fichier engendré, il n'est pas commité dans ces changements.
+
+**Vérifier**
+
+```
+.venv/Scripts/python -m unittest discover -s tests -p "test_ecran.py" -v
+cd frontend && bun run build
+
+# serveur local, puis deux exemples réels
+.venv/Scripts/python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+curl -s "http://127.0.0.1:8000/feuille?fichier=PANNES.xlsx&feuille=Pannes"
+curl -s -X POST http://127.0.0.1:8000/zone -H "content-type: application/json" -d '{"fichier":"PANNES.xlsx","feuille":"Pannes","entete_ligne":1,"premiere_ligne":2,"derniere_ligne":40,"premiere_colonne":1,"derniere_colonne":4}'
+```
+
+Contrôlé à l'écran, sur `http://127.0.0.1:3000/zone`, le 10/12/2026 : `PANNES.xlsx`, feuille `Pannes`, zone `A1:H57`, en-tête ligne 1, confiance `fiable`, score 0.94, 56 lignes retenues ; après correction `1 / 2 / 40 / 1 / 4`, zone `A1:D40`, « zone définie par vous », 39 lignes retenues, aucune trace de score ; une correction avec la dernière ligne 99 affiche « « PANNES.xlsx » : la dernière ligne (99) dépasse la dernière ligne de valeurs (57) » et laisse la zone précédente en place.
+
+**Limites** : 15 tests dans `test_ecran.py` — liste sans chemin, format non lu nommé, fiche `.md` tue, dossier vide, feuilles listées, classeur illisible, nom hors dossier, détection avec aperçu, aperçu fidèle au classeur, aperçu borné, feuille absente, zone corrigée appliquée, en-tête sans score, sept corrections refusées avec leur limite, champ non entier refusé. Ces tests ne prouvent pas l'affichage : c'est la lecture à l'écran qui le fait.

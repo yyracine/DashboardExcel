@@ -97,3 +97,92 @@ code {
   padding: 0.1rem 0.35rem;
   font-size: 0.9em;
 }
+
+main {
+  max-width: 60rem;
+}
+
+.carte h2 + h2 {
+  margin-top: 1.5rem;
+}
+
+select,
+input,
+button {
+  font: inherit;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #c8cdd6;
+  border-radius: 6px;
+  background: #ffffff;
+  color: inherit;
+}
+
+select,
+input[type="number"] {
+  width: 100%;
+  max-width: 22rem;
+  margin-top: 0.35rem;
+}
+
+button {
+  margin-top: 1rem;
+  background: #1b3a5c;
+  border-color: #1b3a5c;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.champs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.champs label {
+  display: block;
+  color: #5b6472;
+  font-size: 0.9rem;
+}
+
+.apercu {
+  overflow-x: auto;
+}
+
+.apercu table {
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.apercu th,
+.apercu td {
+  border: 1px solid #e2e5ea;
+  padding: 0.3rem 0.5rem;
+  text-align: left;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.apercu thead th,
+.apercu tbody th {
+  background: #f2f4f7;
+  color: #5b6472;
+  font-weight: 500;
+}
+
+.apercu .ligne-entete td {
+  font-weight: 600;
+  background: #eaf1f8;
+}
+
+.apercu .zone {
+  background: #eef7ef;
+}
+
+.carte ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.carte li {
+  margin-bottom: 0.35rem;
+}

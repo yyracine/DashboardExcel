@@ -342,6 +342,28 @@ def detecter_entete(
 # Lignes de données : ce qui reste après l'en-tête, rien d'écarté en silence
 # --------------------------------------------------------------------------
 
+def _entete_impose(sous: Sequence[Sequence[Any]], decalage: int, ligne: int) -> dict:
+    """En-tête fixé par l'utilisateur, à la ligne qu'il a indiquée.
+
+    Aucun score, aucune confiance calculée : la détection n'est pas consultée.
+    La confiance reste un mot du seul vocabulaire du produit, `à vérifier`,
+    parce que l'application n'a rien vérifié (décision 32).
+    """
+    index = ligne - decalage
+    valeurs = sous[index] if 0 <= index < len(sous) else ()
+    return {
+        "ligne": ligne,
+        "niveaux": [ligne],
+        "deux_niveaux": False,
+        "score": None,
+        "ecart_avec_le_suivant": None,
+        "confiance": A_VERIFIER,
+        "candidats": [],
+        "titres": [texte(v) for v in valeurs if not est_vide(v)],
+        "impose": True,
+    }
+
+
 def analyser_donnees(
     sous: Sequence[Sequence[Any]],
     decalage: int,
@@ -490,13 +512,21 @@ def detecter_feuille(
     nom: str = "",
     etat: str = "visible",
     formules: Iterable[tuple[int, int]] = (),
+    entete_ligne: int | None = None,
+    plage: dict | None = None,
 ) -> dict:
     """Zone utilisée, zone utile, en-tête, lignes de données, alertes.
 
     `formules` donne les positions (ligne, colonne) des formules sans valeur
     calculée, dans les coordonnées de la feuille.
+
+    `plage` et `entete_ligne` servent la correction manuelle de l'écran E2
+    (tâche T1.6) : `plage` remplace la zone lue dans les valeurs et s'applique
+    telle quelle, `entete_ligne` fixe l'en-tête au lieu de le chercher. Le score
+    de l'en-tête vaut alors `None` : aucune détection n'a eu lieu, et un score
+    repris d'une autre zone serait un chiffre inventé.
     """
-    zone = zone_utilisee(grille)
+    zone = plage if plage is not None else zone_utilisee(grille)
     if zone is None:
         return {
             "feuille": nom,
@@ -519,7 +549,11 @@ def detecter_feuille(
         if 0 <= ligne - zone["min_ligne"] < hauteur
         and 0 <= colonne - zone["min_colonne"] < largeur
     ]
-    entete = detecter_entete(sous, zone["min_ligne"], fusions)
+    entete = (
+        _entete_impose(sous, zone["min_ligne"], entete_ligne)
+        if entete_ligne is not None
+        else detecter_entete(sous, zone["min_ligne"], fusions)
+    )
     donnees = analyser_donnees(sous, zone["min_ligne"], entete, dans_zone)
     colonnes = analyser_colonnes(
         sous, entete, zone["min_ligne"], zone["min_colonne"], dans_zone
@@ -531,6 +565,12 @@ def detecter_feuille(
             "aucun en-tête reconnaissable : aucune ligne ne ressemble à une ligne "
             "d'intitulés (texte majoritaire, valeurs distinctes, données en dessous)"
         )
+    elif entete.get("impose"):
+        alertes.append(
+            "en-tête fixé par vous : aucune détection d'en-tête n'a été faite"
+        )
+        if donnees["nb_retenues"] == 0:
+            alertes.append("aucune ligne de données après l'en-tête")
     else:
         if entete["deux_niveaux"]:
             alertes.append(
@@ -584,7 +624,7 @@ def detecter_feuille(
             + _liste_courte(colonnes["sans_intitule"])
         )
 
-    if dimensions_excel not in ("—", reference_zone(zone)):
+    if plage is None and dimensions_excel not in ("—", reference_zone(zone)):
         alertes.append(
             f"zone déclarée par Excel {dimensions_excel}, zone qui porte des valeurs "
             f"{reference_zone(zone)} : le bord sans valeur n'est pas une donnée"
@@ -634,6 +674,36 @@ def _fusions(ws) -> list[dict]:
     ]
 
 
+def _lire_onglet(formules, onglet) -> dict:
+    """Matière d'une feuille : grille, fusions, formules, dimensions, état."""
+    return {
+        "nom": onglet.title,
+        "grille": [list(ligne) for ligne in onglet.iter_rows(values_only=True)],
+        "fusions": _fusions(onglet),
+        "formules": _formules(formules[onglet.title]),
+        "dimensions": onglet.dimensions,
+        "etat": "masquée" if onglet.sheet_state != "visible" else "visible",
+    }
+
+
+def lire_feuille(chemin: str | Path, feuille: str) -> dict | None:
+    """Matière d'une feuille désignée par son nom. `None` si elle n'existe pas.
+
+    Sert à l'écran E2 (tâche T1.6), qui analyse une seule feuille, celle que
+    l'utilisateur a choisie. Les deux lectures du classeur sont fermées.
+    """
+    chemin = Path(chemin)
+    valeurs = openpyxl.load_workbook(chemin, data_only=True)
+    formules = openpyxl.load_workbook(chemin, data_only=False)
+    try:
+        if feuille not in valeurs.sheetnames:
+            return None
+        return _lire_onglet(formules, valeurs[feuille])
+    finally:
+        valeurs.close()
+        formules.close()
+
+
 def detecter_classeur(chemin: str | Path) -> dict:
     """Décrit chaque feuille d'un classeur, sans en choisir une.
 
@@ -642,22 +712,22 @@ def detecter_classeur(chemin: str | Path) -> dict:
     valeur enregistrée n'est donc ni une valeur, ni une cellule vide (décision 19).
     """
     chemin = Path(chemin)
-    classeur = openpyxl.load_workbook(chemin, data_only=True)
+    valeurs = openpyxl.load_workbook(chemin, data_only=True)
     formules = openpyxl.load_workbook(chemin, data_only=False)
     try:
         feuilles = [
             detecter_feuille(
-                [list(ligne) for ligne in ws.iter_rows(values_only=True)],
-                dimensions_excel=ws.dimensions,
-                fusions=_fusions(ws),
-                nom=ws.title,
-                etat="masquée" if ws.sheet_state != "visible" else "visible",
-                formules=_formules(formules[ws.title]),
+                lu["grille"],
+                dimensions_excel=lu["dimensions"],
+                fusions=lu["fusions"],
+                nom=lu["nom"],
+                etat=lu["etat"],
+                formules=lu["formules"],
             )
-            for ws in classeur.worksheets
+            for lu in (_lire_onglet(formules, ws) for ws in valeurs.worksheets)
         ]
     finally:
-        classeur.close()
+        valeurs.close()
         formules.close()
     return {"fichier": chemin.name, "feuilles": feuilles}
 

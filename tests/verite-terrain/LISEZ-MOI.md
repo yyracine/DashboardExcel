@@ -28,6 +28,7 @@ erreur de lecture (utile à connaître), soit une ambiguïté du fichier (très 
 | `MASSE SALARIALE.json` | `MASSE SALARIALE.xlsx` (fichier réel) | `MASSE SALARIALE.md` |
 | `MENAGER POUR TCD-.json` | `MENAGER POUR TCD-.xlsx` (fichier réel) | `MENAGER POUR TCD-.md` |
 | `PANNES.json` | `PANNES.xlsx` (fichier réel) | `PANNES.md` |
+| `SALARIES POUR TCD-.json` | `SALARIES POUR TCD-.xlsx` (fichier réel) | `SALARIES POUR TCD-.md` |
 
 Le message de démarrage demande qu'au moins un des trois soit un de vos fichiers réels : le gabarit `VentesAgence.json` porte sur votre classeur `VentesAgence.xlsx`, déposé dans `corpus/phase-0/fichiers-utilisateur/`. Les autres fichiers réels auront le même type de gabarit, à leur tour.
 

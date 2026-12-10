@@ -47,7 +47,7 @@ Nommer le dossier `corpus/phase-0/kit-de-depart` reste permis dans `scripts/` (c
 Depuis la racine du dépôt, dans Git Bash sous Windows :
 
 ```
-# suite de tests complète (47 tests au 2026-12-08)
+# suite de tests complète (61 tests au 2026-12-10)
 .venv/Scripts/python -m unittest discover -s tests -v
 
 # un seul fichier de tests
@@ -55,6 +55,10 @@ Depuis la racine du dépôt, dans Git Bash sous Windows :
 
 # état de la phase 0 : code 0 = close, 1 = point bloquant
 .venv/Scripts/python scripts/etat_phase0.py; echo "CODE=$?"
+
+# mesure de la détection T1.1 : 0 accord, 1 écart, 2 incomplet
+.venv/Scripts/python scripts/mesurer_detection.py; echo "CODE=$?"
+.venv/Scripts/python scripts/mesurer_detection.py --kit; echo "CODE=$?"
 
 # inventaire d'un dossier de classeurs (écrit un rapport Markdown)
 .venv/Scripts/python scripts/inventaire.py --dossier corpus/phase-0/fichiers-utilisateur --sortie rapports/inventaire.md

@@ -353,3 +353,40 @@ Le 08/12/2026, `scripts/comparer_verite_terrain.py` a été écrit pour mesurer 
 .venv/Scripts/python scripts/inventaire.py --dossier corpus/phase-0/kit-de-depart --sortie rapports/inventaire-kit.md
 .venv/Scripts/python scripts/comparer_verite_terrain.py --rapport rapports/inventaire-kit.md
 ```
+
+## 29. T1.1 : un détecteur de production, séparé de l'inventaire, mesuré avant d'être cru
+
+La décision 9 dit que `scripts/inventaire.py` est un diagnostic, pas un détecteur. Ce même script contient pourtant déjà une heuristique de ligne d'en-tête. T1.1 demande « l'algorithme de détection de zone et de ligne d'en-tête, mesuré immédiatement contre la vérité terrain ». Faut-il brancher le produit sur l'heuristique de l'inventaire, ou écrire un détecteur distinct ?
+
+**Options**
+
+| Option | Conséquence |
+|---|---|
+| Le produit importe l'heuristique de l'inventaire | Un seul code à maintenir. Mais le produit dépend d'un script d'outillage, l'inventaire change pour des raisons de rapport, et la comparaison « produit contre inventaire » devient une comparaison de l'inventaire avec lui-même : elle ne prouve rien. |
+| Aucun détecteur avant les 15 fichiers réels (décision 16) | Strict, mais T1.1 resterait fermée alors que 5 fichiers et 3 gabarits remplis permettent déjà de mesurer. |
+| Un module de production distinct, mesuré contre la vérité terrain **et** contre l'inventaire | Deux implémentations indépendantes se contrôlent l'une l'autre sur les mêmes fichiers ; le désaccord est visible au lieu d'être partagé. Coût : deux heuristiques à faire évoluer. |
+
+**Décision** : `backend/app/detection.py` est le détecteur du produit. L'inventaire garde son heuristique de diagnostic. `scripts/mesurer_detection.py` met les trois sources côte à côte (détecteur, vérité terrain, inventaire) et affiche les niveaux `=`, `≠`, `…`, `·` avec les codes 0 / 1 / 2, sur le même principe que la décision 28. Le détecteur ne lit ni fiche, ni manifeste, ni nom de fichier ; il ne corrige rien ; il écrit dans `alertes` tout ce qui gêne (en-tête décalé, deux niveaux, lignes vides, lignes de total, bord de zone sans valeur).
+
+**Raisons**
+
+- Un détecteur est un chemin de données : il rend une zone et une ligne, et tout le reste du parcours en dépend. Il doit vivre dans le produit, pas dans un outil de rapport.
+- La mesure la plus utile n'est pas « le produit a raison », c'est « deux lectures indépendantes du même fichier donnent-elles la même réponse ». Un désaccord pointe un cas douteux, et ce cas mérite d'être regardé, pas moyenné.
+- La vérité terrain reste humaine : un gabarit se remplit classeur ouvert, avant de voir la sortie du détecteur (décision 28). Le script ne remplit et ne corrige aucun gabarit.
+
+**Conséquences assumées**
+
+- Deux heuristiques coexistent. Elles partagent les mêmes seuils par convention (texte majoritaire, unicité, données en dessous, bascule de type, non-répétition), mais pas le même code : une correction dans l'une ne se propage pas dans l'autre. La divergence apparaîtra dans la mesure, ce qui est le but.
+- La zone « utile » n'est pas la zone déclarée par Excel. Le détecteur ignore une cellule vidée mais encore stylée (`A1:G51` contre `A1:F48` sur `VentesAgence.xlsx`) et l'écrit en alerte. C'est un choix : une cellule sans valeur n'est pas une donnée.
+- Les formules sans valeur calculée arrivent comme des cellules sans valeur : le détecteur ne les distingue pas encore. C'est la tâche T1.5, et c'est écrit dans le module.
+- Avec 5 fichiers réels et un seul gabarit réel rempli, la mesure sort en code 2 (« incomplète, aucun écart »). Une détection juste sur 5 fichiers ne prouve rien (décision 16) : le code 2 doit rester visible tant que les gabarits réels ne sont pas remplis.
+
+**Vérifier**
+
+```
+.venv/Scripts/python scripts/mesurer_detection.py; echo "CODE=$?"
+.venv/Scripts/python scripts/mesurer_detection.py --kit; echo "CODE=$?"
+.venv/Scripts/python -m unittest discover -s tests -p "test_detection.py" -v
+```
+
+**Limites** : 14 tests unitaires couvrent l'en-tête en ligne 1 ou 2, un titre et un commentaire au-dessus, un en-tête à deux niveaux, un tableau de nombres sans en-tête, une zone déclarée plus large que la zone utile, une feuille vide, une ligne de total, une ligne vide au milieu et l'indépendance au nom de fichier. Ils ne prouvent pas la justesse sur de vrais classeurs : c'est le rôle de la mesure ci-dessus.

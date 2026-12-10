@@ -2,7 +2,7 @@
 
 *Lu au début de chaque session, réécrit à la fin de chaque session. Voir `AGENT.md` §8. Toute valeur ci-dessous a été observée, pas supposée.*
 
-**Dernière mise à jour : 9 décembre 2026.** Dernier commit poussé : voir `git log -1 --oneline` (aucun hash n'est écrit ici : il deviendrait faux dès le commit suivant). État de la CI : voir la page Actions du dépôt.
+**Dernière mise à jour : 10 décembre 2026.** Dernier commit poussé : voir `git log -1 --oneline` (aucun hash n'est écrit ici : il deviendrait faux dès le commit suivant). État de la CI : voir la page Actions du dépôt.
 
 ---
 
@@ -17,7 +17,7 @@ La règle de fond, dite « l'application n'invente rien » :
 - une erreur se voit, avec sa cause ;
 - 100 % local, sans compte, sans service externe.
 
-Le projet est découpé en phases. **La phase 0 est close** (voir §5) : le socle technique et le corpus de test sont en place. La phase 1, la lecture des données, peut commencer.
+Le projet est découpé en phases. **La phase 0 est close** et **la phase 1 est ouverte par T1.1** (voir §5) : un détecteur de zone et de ligne d'en-tête existe dans le produit et se mesure contre la vérité terrain et contre l'inventaire.
 
 ## 2. Ce qui existe aujourd'hui
 
@@ -28,9 +28,11 @@ Le projet est découpé en phases. **La phase 0 est close** (voir §5) : le socl
 | `scripts/inventaire.py` | Décrit un dossier de classeurs dans un rapport Markdown : feuilles, zone, ligne d'en-tête, types, complétude, alertes. Lecture seule, ne corrige rien, ne convertit rien (décision 9). |
 | `scripts/etat_phase0.py` | Dit en une page ce qui manque pour clore la phase 0. Code 0 = close, 1 = point bloquant (décision 14). |
 | `scripts/comparer_verite_terrain.py` | Compare un gabarit rempli à la main avec un rapport d'inventaire. Cinq niveaux (`=`, `·`, `≠`, `?`, `…`), aucun verdict global, codes 0/1/2 (décision 28). |
-| `tests/` | 47 tests `unittest`, dont 7 pour le script de comparaison. |
+| `backend/app/detection.py` | **T1.1.** Détecteur du produit : zone utilisée, zone utile, ligne d'en-tête avec score et confiance, lignes vides et de total nommées. Ne lit ni fiche ni nom de fichier, ne corrige rien (décision 29). |
+| `scripts/mesurer_detection.py` | **T1.1.** Met côte à côte le détecteur, la vérité terrain et l'inventaire. Niveaux `=`, `≠`, `…`, `·`, codes 0/1/2. |
+| `tests/` | 61 tests `unittest`, dont 7 pour la comparaison de gabarits et 14 pour la détection T1.1. |
 | `.github/workflows/tests.yml` | Suite complète à chaque push, `ubuntu-latest` + Python 3.13, `timeout-minutes: 10` (décision 23). |
-| `DECISIONS.md` | 28 arbitrages, chacun avec les options, la décision, les raisons, les conséquences. |
+| `DECISIONS.md` | 29 arbitrages, chacun avec les options, la décision, les raisons, les conséquences. |
 | `corpus/phase-0/kit-de-depart/` | 10 classeurs fictifs avec 5 pièges, stables byte pour byte (SHA-256 `d4684841…92b4cc`). |
 
 ## 3. Le corpus
@@ -77,6 +79,26 @@ Contrôle du kit après ces commandes : `git status --short corpus/phase-0/kit-d
 
 Ce qui n'est **pas** bloquant : trois gabarits réels restent vides (MASSE SALARIALE, MENAGER, PANNES) et il n'y a que 5 fichiers réels sur les 15 de la décision 16. Ces deux points ne bloquent pas la phase 0 ; ils limitent ce qu'on pourra affirmer sur la phase 1.
 
+### 5 bis. T1.1 — détection de zone et d'en-tête (10/12/2026)
+
+Sur les **5 classeurs réels**, `scripts/mesurer_detection.py` → **code 2** : 24 concordances, **0 écart**, 4 gabarits vides. Ce que le détecteur a proposé :
+
+| Classeur | Feuille | En-tête | Zone utile | Données | Retenues | Confiance |
+|---|---|---|---|---|---|---|
+| MASSE SALARIALE | Masse salariale-Les sous-totaux | 2 | A2:F17 | 3–17 | 15 | fiable (0,90) |
+| MENAGER POUR TCD- | saisie | 1 | A1:F15 | 2–15 | 14 | fiable (0,93) |
+| PANNES | Pannes | 1 | A1:H57 | 2–57 | 56 | fiable (0,94) |
+| SALARIES POUR TCD- | LISTE SALARIES | 1 | A1:J29 | 2–29 | 28 | fiable (0,91) |
+| VentesAgence | Factures | 1 | A1:F48 | 2–48 | 47 | fiable (0,90) |
+
+Contre l'inventaire (`scripts/inventaire.py`), les 5 fichiers donnent les mêmes en-têtes, les mêmes nombres de lignes retenues, les mêmes dernières lignes et colonnes : 0 écart.
+
+Contre la vérité terrain, **un seul fichier est mesurable** (`VentesAgence.json`) : en-tête 1, première ligne 2, dernière ligne 48 — trois `=`. Les quatre autres sortent en `…` : leurs quatre gabarits sont vides (SALARIES a reçu le sien le 10/12/2026, encore vide). D'où le code 2.
+
+Sur le kit, avec les trois gabarits remplis (`--kit`) : `01`, `05`, `06` donnent l'en-tête attendu (6, 1, 1) et les bonnes bornes de données → **code 0**, 25 concordances, 0 écart. Deux points à examiner y restent affichés : pour `05`, le détecteur ne voit aucun total alors que le gabarit écarte 8 lignes ; pour `06`, il voit 4 totaux et l'en-tête répété ligne 23, là où le gabarit écarte aussi les 3 lignes vides.
+
+Les alertes du détecteur sur les fichiers réels : MASSE SALARIALE a son en-tête en ligne 2 et une zone Excel `A1:F17` plus large que la zone utile `A2:F17` ; SALARIES a `A1:S30` contre `A1:J29` ; VentesAgence a `A1:G51` contre `A1:F48`. Aucune de ces bordures n'est comptée comme une donnée.
+
 ## 6. Les décisions, en bref
 
 Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le travail quotidien :
@@ -99,6 +121,7 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 - §26 : un fichier non lisible est nommé, jamais compté.
 - §27 : en cas d'écart gabarit / mesure, **la mesure fait foi**, mais l'écart est écrit et tranché par l'utilisateur.
 - §28 : la mesure va du gabarit vers l'inventaire ; le script montre, ne tranche pas.
+- §29 : le détecteur T1.1 vit dans `backend/app/detection.py`, séparé de l'inventaire ; deux lectures indépendantes se contrôlent ; la mesure sort en code 2 tant que les gabarits réels manquent.
 - `AGENT.md` §8 : `RESUME.md` ne cite **aucun hash de commit fixe** ; on écrit `git log -1 --oneline`, et « voir la page Actions » pour la CI. Seul le journal des sessions cite des hashes, car ils racontent un événement passé.
 
 ## 7. Historique des sessions
@@ -116,12 +139,13 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 | 09/12/2026 | `RESUME.md` : hash fixe remplacé par `git log -1 --oneline`, journal corrigé : commits `473145d` (run 48360518707) et `ede9383` (run 48360926915), CI verte. |
 | 09/12/2026 | `AGENT.md` §8 : règle « aucun hash de commit fixe dans `RESUME.md` » : commit `fd8a89f`, CI verte (run 48362343239). |
 | 09/12/2026 | `SALARIES POUR TCD-.xls` converti en `.xlsx` par l'utilisateur ; mesure et fiche du piège du salaire ; la phase 0 est close (`etat_phase0.py` code 0, 47 tests OK, kit intact) : commit `afaf1d9`, CI verte (run 48374040042). |
+| 10/12/2026 | Ouverture de la phase 1 par **T1.1** : `backend/app/detection.py` (zone utilisée, en-tête, score, confiance, alertes), `scripts/mesurer_detection.py`, `tests/test_detection.py` (14 tests) et `DECISIONS.md` §29. Mesure réelle : 0 écart contre l'inventaire sur 5 classeurs, 3 `=` contre le seul gabarit réel rempli, code 2. Kit `--kit` : code 0. Suite : 61 tests OK. |
 
 ## 8. Prochaine action
 
-1. **Ouvrir la phase 1 par T1.1** : détection de la zone utilisée et de la ligne d'en-tête, mesurée contre la vérité terrain et contre `scripts/inventaire.py`.
-2. Avant de déclarer T1.1 bonne, **augmenter le corpus réel vers 15 classeurs** (décision 16) : avec 5 fichiers, une détection qui tombe juste peut n'être qu'une coïncidence.
-3. Remplir les trois gabarits réels encore vides (MASSE SALARIALE, MENAGER, PANNES), à la main et classeur ouvert : ils ne bloquent plus, mais ils manquent pour juger T1.1.
+1. **Remplir les quatre gabarits réels encore vides** (MASSE SALARIALE, MENAGER, PANNES, SALARIES), à la main et classeur ouvert : sans eux, `scripts/mesurer_detection.py` reste en code 2 et T1.1 ne peut pas être déclarée bonne.
+2. **Augmenter le corpus réel vers 15 classeurs** (décision 16) avant de conclure sur la détection.
+3. Puis **T1.2** : profilage d'une seule colonne (type, complétude, cardinalité, valeurs fautives), couvert par des tests unitaires.
 4. Après chaque étape : `.venv/Scripts/python scripts/etat_phase0.py; echo "CODE=$?"` doit rester à **0**, et la suite de tests doit passer.
 
 ## 9. Ce qui est modifié et non commité (au 09/12/2026)
@@ -130,6 +154,7 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
  M tests/verite-terrain/01-titre-et-commentaire.json   (rempli par l'utilisateur)
  M tests/verite-terrain/05-nombres-en-texte.json      (rempli par l'utilisateur)
  M tests/verite-terrain/06-sous-totaux-au-milieu.json (rempli par l'utilisateur)
+?? tests/verite-terrain/SALARIES POUR TCD-.json      (gabarit vide, à remplir par l'utilisateur)
 ```
 
 Ces trois fichiers appartiennent à l'utilisateur : ne pas les committer sans demande explicite (`AGENT.md` §3).
@@ -139,8 +164,10 @@ Ces trois fichiers appartiennent à l'utilisateur : ne pas les committer sans de
 ```
 .venv/Scripts/python -m unittest discover -s tests -v
 .venv/Scripts/python scripts/etat_phase0.py; echo "CODE=$?"
+.venv/Scripts/python scripts/mesurer_detection.py; echo "CODE=$?"
+.venv/Scripts/python scripts/mesurer_detection.py --kit; echo "CODE=$?"
 .venv/Scripts/python scripts/inventaire.py --dossier corpus/phase-0/fichiers-utilisateur --sortie rapports/inventaire.md
 .venv/Scripts/python scripts/comparer_verite_terrain.py --rapport rapports/inventaire-kit.md
 ```
 
-Chaque commande dit ce qu'elle a trouvé et sort avec un code : `0` accord ou phase close, `1` écart ou point bloquant, `2` incomplet. Ces rapports vont dans `rapports/`, qui n'est pas versionné.
+Chaque commande dit ce qu'elle a trouvé et sort avec un code : `0` accord ou phase close, `1` écart ou point bloquant, `2` incomplet. Ces rapports vont dans `rapports/`, qui n'est pas versionné. La mesure de T1.1 n'écrit aucun fichier : elle affiche tout à l'écran.

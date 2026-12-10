@@ -1,0 +1,590 @@
+#!/usr/bin/env python3
+"""Détection de la zone utilisée et de la ligne d'en-tête — tâche T1.1.
+
+Ce module est le détecteur du **produit**. Il ne lit que le classeur : aucune
+fiche, aucun manifeste, aucun README, aucun nom de fichier n'entre dans la
+décision. Deux classeurs au même contenu mais aux noms différents donnent donc
+le même résultat.
+
+Il ne corrige rien. La zone utile et la ligne d'en-tête sont des propositions,
+avec un score, les indices qui l'ont produit et une confiance. Tout ce qui
+gêne la lecture (en-tête décalé, en-tête sur deux niveaux, lignes vides, lignes
+de total, bord de zone sans valeur) est écrit dans `alertes` : le doute se voit,
+il ne disparaît pas.
+
+Ce que ce module ne fait pas, volontairement :
+
+- il ne lit pas les formules sans valeur calculée comme autre chose que des
+  cellules sans valeur : le traitement des formules est la tâche T1.5 ;
+- il ne profile pas les colonnes (types, cardinalité) : c'est T1.2 ;
+- il ne choisit pas de feuille : il décrit chaque feuille, l'appelant choisit.
+
+Usage (depuis la racine du dépôt) :
+
+    .venv/Scripts/python -c "from backend.app.detection import detecter_classeur; print(detecter_classeur('corpus/phase-0/fichiers-utilisateur/VentesAgence.xlsx'))"
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any, Sequence
+
+import openpyxl
+from openpyxl.utils import get_column_letter
+
+# Un en-tête ne se cherche pas au-delà de la vingt-cinquième ligne : plus bas,
+# ce serait un tableau précédé d'un rapport, pas un en-tête de tableau.
+LIGNES_CANDIDATES = 25
+# Fenêtre de regard sous une ligne candidate : présence des données, puis bascule
+# de type texte → nombre.
+FENETRE_PRESENCE = 5
+FENETRE_BASCULE = 20
+# Nombre de lignes plus bas où l'on cherche un libellé répété (un en-tête ne se
+# répète pas comme une donnée).
+LIGNES_REGARD = 50
+
+RE_TOTAL = re.compile(
+    r"^(sous[\s-]?total(?:ux)?|total(?: general)?|totaux?|sommes?|moyennes?)\b"
+)
+
+# Seuils de confiance : ce sont des conventions, pas des vérités. Elles sont
+# écrites ici pour être discutées, pas enfouies dans une condition.
+SEUIL_FIABLE = 0.72
+SEUIL_ECART_FIABLE = 0.12
+SEUIL_A_VERIFIER = 0.55
+SEUIL_VOISIN_ENTETE = 0.60
+
+
+# --------------------------------------------------------------------------
+# Petits utilitaires de lecture (aucune conversion de donnée)
+# --------------------------------------------------------------------------
+
+def sans_accents(mot: str) -> str:
+    return "".join(
+        c for c in unicodedata.normalize("NFD", mot) if unicodedata.category(c) != "Mn"
+    )
+
+
+def texte(valeur: Any) -> str:
+    """Forme affichable d'une valeur, sans jamais la modifier."""
+    if valeur is None:
+        return ""
+    if isinstance(valeur, bool):
+        return "vrai" if valeur else "faux"
+    if isinstance(valeur, (datetime, date)):
+        return valeur.strftime("%d/%m/%Y")
+    if isinstance(valeur, float):
+        return f"{valeur:g}"
+    return str(valeur)
+
+
+def est_vide(valeur: Any) -> bool:
+    """Vide au sens d'Excel : rien, ou des espaces seulement."""
+    return valeur is None or (isinstance(valeur, str) and valeur.strip() == "")
+
+
+def normaliser(valeur: Any) -> str:
+    """Forme comparable : casse, accents et espaces ne comptent pas."""
+    return re.sub(r"\s+", " ", sans_accents(texte(valeur)).lower()).strip()
+
+
+def type_simple(valeur: Any) -> str:
+    if est_vide(valeur):
+        return "vide"
+    if isinstance(valeur, bool):
+        return "booleen"
+    if isinstance(valeur, (datetime, date)):
+        return "date"
+    if isinstance(valeur, (int, float)):
+        return "nombre"
+    if isinstance(valeur, str):
+        return "texte"
+    return "autre"
+
+
+# --------------------------------------------------------------------------
+# Zone utilisée : la zone qui contient des valeurs, pas celle qu'Excel déclare
+# --------------------------------------------------------------------------
+
+def zone_utilisee(grille: Sequence[Sequence[Any]]) -> dict | None:
+    """Bornes des cellules qui portent une valeur. `None` si la feuille est vide.
+
+    La zone déclarée par Excel (`ws.dimensions`) peut être plus large : une
+    cellule vidée mais encore stylée la prolonge sans ajouter de donnée. Ici
+    seule une valeur compte, ce qui donne la zone utile, pas la zone affichée.
+    """
+    min_ligne = max_ligne = min_colonne = max_colonne = None
+    for i, ligne in enumerate(grille):
+        for j, valeur in enumerate(ligne):
+            if est_vide(valeur):
+                continue
+            if min_ligne is None or i < min_ligne:
+                min_ligne = i
+            if max_ligne is None or i > max_ligne:
+                max_ligne = i
+            if min_colonne is None or j < min_colonne:
+                min_colonne = j
+            if max_colonne is None or j > max_colonne:
+                max_colonne = j
+    if min_ligne is None:
+        return None
+    return {
+        "min_ligne": min_ligne + 1,
+        "max_ligne": max_ligne + 1,
+        "min_colonne": min_colonne + 1,
+        "max_colonne": max_colonne + 1,
+    }
+
+
+def reference_zone(zone: dict | None) -> str:
+    """Référence Excel d'une zone, par exemple `A1:J29`."""
+    if not zone:
+        return "—"
+    debut = f"{get_column_letter(zone['min_colonne'])}{zone['min_ligne']}"
+    fin = f"{get_column_letter(zone['max_colonne'])}{zone['max_ligne']}"
+    return f"{debut}:{fin}"
+
+
+def extraire(grille: Sequence[Sequence[Any]], zone: dict) -> list[list[Any]]:
+    """Sous-grille de la zone, complétée à droite pour avoir des lignes égales."""
+    nb_colonnes = zone["max_colonne"] - zone["min_colonne"] + 1
+    resultat: list[list[Any]] = []
+    for i in range(zone["min_ligne"] - 1, zone["max_ligne"]):
+        ligne = grille[i] if i < len(grille) else []
+        resultat.append(
+            [
+                ligne[j] if j < len(ligne) else None
+                for j in range(zone["min_colonne"] - 1, zone["max_colonne"])
+            ]
+        )
+    for ligne in resultat:
+        if len(ligne) < nb_colonnes:
+            ligne.extend([None] * (nb_colonnes - len(ligne)))
+    return resultat
+
+
+# --------------------------------------------------------------------------
+# Ligne d'en-tête : cinq indices calculés sur les valeurs, aucun sur le nom
+# --------------------------------------------------------------------------
+
+def _lignes_fusionnees_horizontales(fusions: Sequence[dict]) -> set[int]:
+    return {f["min_ligne"] for f in fusions if f["min_ligne"] == f["max_ligne"]}
+
+
+def _mediane_remplissage(sous: Sequence[Sequence[Any]], debut: int) -> float:
+    comptes = sorted(
+        sum(1 for v in sous[i] if not est_vide(v))
+        for i in range(debut, min(debut + 30, len(sous)))
+        if any(not est_vide(v) for v in sous[i])
+    )
+    if not comptes:
+        return 0.0
+    return float(comptes[len(comptes) // 2])
+
+
+def candidats_entete(
+    sous: Sequence[Sequence[Any]],
+    decalage: int,
+    fusions: Sequence[dict] = (),
+) -> list[dict]:
+    """Note chaque ligne candidate et rend les candidates triées.
+
+    `decalage` est le numéro de la première ligne de `sous` dans la feuille :
+    il permet de rendre des numéros de ligne vrais, pas des indices.
+    """
+    if len(sous) < 2:
+        return []
+    limite = min(len(sous) - 1, LIGNES_CANDIDATES)
+    signatures = [
+        tuple(normaliser(v) for v in ligne) for ligne in sous[: limite + LIGNES_REGARD + 1]
+    ]
+    candidats: list[dict] = []
+
+    for idx in range(limite):
+        ligne = sous[idx]
+        cellules = [(j, v) for j, v in enumerate(ligne) if not est_vide(v)]
+        if len(cellules) < 2:
+            continue
+        if not any(
+            not est_vide(v) for autre in sous[idx + 1 : idx + 1 + FENETRE_PRESENCE] for v in autre
+        ):
+            continue
+
+        textes = [v for _, v in cellules if isinstance(v, str)]
+        ratio_texte = len(textes) / len(cellules)
+        if ratio_texte < 0.6:
+            continue
+
+        taux_unicite = len({normaliser(v) for _, v in cellules}) / len(cellules)
+
+        colonnes_avec_donnees = 0
+        colonnes_remplies = 0
+        for j, _ in cellules:
+            dessous = [
+                sous[k][j]
+                for k in range(idx + 1, len(sous))
+                if not est_vide(sous[k][j])
+            ]
+            if not dessous:
+                continue
+            colonnes_avec_donnees += 1
+            if any(
+                not est_vide(sous[k][j])
+                for k in range(idx + 1, min(idx + 1 + FENETRE_PRESENCE, len(sous)))
+            ):
+                colonnes_remplies += 1
+        taux_dessous = (
+            colonnes_remplies / colonnes_avec_donnees if colonnes_avec_donnees else 0.0
+        )
+
+        bascules = 0
+        colonnes_texte = 0
+        for j, v in cellules:
+            if not isinstance(v, str):
+                continue
+            colonnes_texte += 1
+            dessous = [
+                sous[k][j]
+                for k in range(idx + 1, min(idx + 1 + FENETRE_BASCULE, len(sous)))
+                if not est_vide(sous[k][j])
+            ]
+            if dessous and sum(1 for x in dessous if not isinstance(x, str)) / len(dessous) >= 0.6:
+                bascules += 1
+        taux_bascule = bascules / colonnes_texte if colonnes_texte else 0.0
+
+        repetitions = 0
+        for j, v in cellules:
+            cible = normaliser(v)
+            if any(
+                normaliser(sous[k][j]) == cible and signatures[k] != signatures[idx]
+                for k in range(idx + 1, min(idx + 1 + LIGNES_REGARD, len(sous)))
+            ):
+                repetitions += 1
+        taux_non_repetition = 1 - repetitions / len(cellules)
+
+        score = (
+            0.25 * ratio_texte
+            + 0.15 * taux_unicite
+            + 0.25 * taux_dessous
+            + 0.15 * taux_bascule
+            + 0.20 * taux_non_repetition
+        )
+        titres = [texte(v).strip() for j, v in cellules if j is not None and isinstance(v, str)]
+        candidats.append(
+            {
+                "ligne": decalage + idx,
+                "score": score,
+                "nb_cellules": len(cellules),
+                "taux_texte": ratio_texte,
+                "taux_bascule": taux_bascule,
+                "taux_non_repetition": taux_non_repetition,
+                "titres": titres[:6],
+                "sous_une_fusion": decalage + idx in _lignes_fusionnees_horizontales(fusions),
+            }
+        )
+
+    candidats.sort(key=lambda c: (-c["score"], c["ligne"]))
+    return candidats
+
+
+def detecter_entete(
+    sous: Sequence[Sequence[Any]],
+    decalage: int,
+    fusions: Sequence[dict] = (),
+) -> dict | None:
+    """Propose une ligne d'en-tête avec son score, ses indices et sa confiance.
+
+    `None` veut dire « aucun en-tête reconnaissable » : ce n'est pas une erreur,
+    c'est une observation qui sera écrite dans les alertes.
+    """
+    candidats = candidats_entete(sous, decalage, fusions)
+    if not candidats:
+        return None
+
+    meilleur = candidats[0]
+    niveaux = [meilleur["ligne"]]
+    deux_niveaux = False
+    mediane = _mediane_remplissage(sous, meilleur["ligne"] - decalage + 1)
+
+    def voisin(numero: int) -> dict | None:
+        return next((c for c in candidats if c["ligne"] == numero), None)
+
+    dessous = voisin(meilleur["ligne"] + 1)
+    dessus = voisin(meilleur["ligne"] - 1)
+    if (
+        dessous
+        and dessous["score"] >= SEUIL_VOISIN_ENTETE
+        and (
+            meilleur["sous_une_fusion"]
+            or (mediane and dessous["nb_cellules"] <= 0.5 * mediane)
+        )
+    ):
+        deux_niveaux = True
+        niveaux = [meilleur["ligne"], dessous["ligne"]]
+    elif (
+        dessus
+        and dessus["score"] >= SEUIL_VOISIN_ENTETE
+        and (
+            dessus["sous_une_fusion"]
+            or (mediane and dessus["nb_cellules"] <= 0.5 * mediane)
+        )
+    ):
+        deux_niveaux = True
+        niveaux = [dessus["ligne"], meilleur["ligne"]]
+
+    au_dessus = [c for c in candidats if c["ligne"] < meilleur["ligne"]]
+    ecart = meilleur["score"] - (au_dessus[0]["score"] if au_dessus else 0.0)
+    suivant = voisin(meilleur["ligne"] + 1)
+    if deux_niveaux:
+        confiance = "à vérifier"
+    elif (
+        meilleur["score"] >= SEUIL_FIABLE
+        and ecart >= SEUIL_ECART_FIABLE
+        and not (suivant and suivant["score"] >= meilleur["score"] - 0.10)
+    ):
+        confiance = "fiable"
+    elif meilleur["score"] >= SEUIL_A_VERIFIER:
+        confiance = "à vérifier"
+    else:
+        confiance = "ambigu"
+
+    return {
+        "ligne": niveaux[0],
+        "niveaux": niveaux,
+        "deux_niveaux": deux_niveaux,
+        "score": meilleur["score"],
+        "ecart_avec_le_suivant": ecart,
+        "confiance": confiance,
+        "candidats": [
+            {
+                "ligne": c["ligne"],
+                "score": c["score"],
+                "titres": c["titres"],
+                "sous_une_fusion": c["sous_une_fusion"],
+            }
+            for c in candidats[:3]
+        ],
+    }
+
+
+# --------------------------------------------------------------------------
+# Lignes de données : ce qui reste après l'en-tête, rien d'écarté en silence
+# --------------------------------------------------------------------------
+
+def analyser_donnees(
+    sous: Sequence[Sequence[Any]],
+    decalage: int,
+    entete: dict | None,
+) -> dict:
+    """Compte les lignes de données et nomme celles qui gênent.
+
+    `derniere_ligne` est la dernière ligne qui porte une valeur, même si elle
+    est un total : constater la fin de la zone et décider quoi exclure sont deux
+    choses différentes. Les lignes écartées sont listées, jamais retirées en
+    silence.
+    """
+    if entete is None:
+        return {
+            "premiere_ligne": None,
+            "derniere_ligne": None,
+            "nb_retenues": 0,
+            "lignes_vides": [],
+            "lignes_de_total": [],
+            "lignes_entete_repete": [],
+            "nb_colonnes_entete": 0,
+        }
+
+    fin_entete = entete["niveaux"][-1]
+    nb_colonnes_entete = sum(
+        1 for v in sous[fin_entete - decalage] if not est_vide(v)
+    )
+    reference = tuple(normaliser(v) for v in sous[fin_entete - decalage])
+
+    vides: list[int] = []
+    totaux: list[dict] = []
+    repetees: list[int] = []
+    retenues = 0
+    derniere = None
+
+    for i in range(fin_entete - decalage + 1, len(sous)):
+        numero = decalage + i
+        ligne = sous[i]
+        cellules = [v for v in ligne if not est_vide(v)]
+        if not cellules:
+            vides.append(numero)
+            continue
+        derniere = numero
+        if tuple(normaliser(v) for v in ligne) == reference:
+            repetees.append(numero)
+            continue
+        libelle = next(
+            (v for v in cellules if isinstance(v, str) and RE_TOTAL.match(normaliser(v))),
+            None,
+        )
+        if libelle is not None and len(cellules) <= max(2, nb_colonnes_entete - 1):
+            totaux.append({"ligne": numero, "libelle": texte(libelle)})
+            continue
+        retenues += 1
+
+    return {
+        "premiere_ligne": fin_entete + 1 if derniere else None,
+        "derniere_ligne": derniere,
+        "nb_retenues": retenues,
+        "lignes_vides": vides,
+        "lignes_de_total": totaux,
+        "lignes_entete_repete": repetees,
+        "nb_colonnes_entete": nb_colonnes_entete,
+    }
+
+
+# --------------------------------------------------------------------------
+# Analyse d'une feuille
+# --------------------------------------------------------------------------
+
+def detecter_feuille(
+    grille: Sequence[Sequence[Any]],
+    dimensions_excel: str = "—",
+    fusions: Sequence[dict] = (),
+    nom: str = "",
+    etat: str = "visible",
+) -> dict:
+    """Zone utilisée, zone utile, en-tête, lignes de données, alertes."""
+    zone = zone_utilisee(grille)
+    if zone is None:
+        return {
+            "feuille": nom,
+            "etat": etat,
+            "zone_excel": dimensions_excel,
+            "zone_utilisee": None,
+            "reference_utilisee": "—",
+            "entete": None,
+            "donnees": analyser_donnees([], 0, None),
+            "alertes": ["feuille entièrement vide : aucune zone, aucun en-tête"],
+        }
+
+    sous = extraire(grille, zone)
+    entete = detecter_entete(sous, zone["min_ligne"], fusions)
+    donnees = analyser_donnees(sous, zone["min_ligne"], entete)
+    alertes: list[str] = []
+
+    if entete is None:
+        alertes.append(
+            "aucun en-tête reconnaissable : aucune ligne ne ressemble à une ligne "
+            "d'intitulés (texte majoritaire, valeurs distinctes, données en dessous)"
+        )
+    else:
+        if entete["deux_niveaux"]:
+            alertes.append(
+                f"en-tête sur deux niveaux probable (lignes {entete['niveaux'][0]} et "
+                f"{entete['niveaux'][1]})"
+            )
+        if entete["ligne"] > 1:
+            alertes.append(
+                f"en-tête décalé : {entete['ligne'] - 1} ligne(s) au-dessus de lui "
+                "(titre, commentaire ou ligne vide)"
+            )
+        if entete["confiance"] != "fiable":
+            alertes.append(
+                f"en-tête peu sûr : {entete['confiance']} (score {entete['score']:.2f})"
+            )
+        if donnees["nb_retenues"] == 0:
+            alertes.append("aucune ligne de données après l'en-tête")
+
+    if donnees["lignes_vides"]:
+        alertes.append(
+            f"{len(donnees['lignes_vides'])} ligne(s) vide(s) dans la zone : "
+            + ", ".join(map(str, donnees["lignes_vides"][:10]))
+        )
+    if donnees["lignes_de_total"]:
+        alertes.append(
+            f"{len(donnees['lignes_de_total'])} ligne(s) de total ou sous-total : "
+            + ", ".join(
+                f"{t['ligne']} « {t['libelle']} »" for t in donnees["lignes_de_total"][:6]
+            )
+        )
+    if donnees["lignes_entete_repete"]:
+        alertes.append(
+            "en-tête répété dans le corps : ligne(s) "
+            + ", ".join(map(str, donnees["lignes_entete_repete"][:5]))
+        )
+
+    if dimensions_excel not in ("—", reference_zone(zone)):
+        alertes.append(
+            f"zone déclarée par Excel {dimensions_excel}, zone qui porte des valeurs "
+            f"{reference_zone(zone)} : le bord sans valeur n'est pas une donnée"
+        )
+
+    return {
+        "feuille": nom,
+        "etat": etat,
+        "zone_excel": dimensions_excel,
+        "zone_utilisee": zone,
+        "reference_utilisee": reference_zone(zone),
+        "entete": entete,
+        "donnees": donnees,
+        "alertes": alertes,
+    }
+
+
+# --------------------------------------------------------------------------
+# Analyse d'un classeur
+# --------------------------------------------------------------------------
+
+def _fusions(ws) -> list[dict]:
+    return [
+        {
+            "min_ligne": plage.min_row,
+            "max_ligne": plage.max_row,
+            "min_colonne": plage.min_col,
+            "max_colonne": plage.max_col,
+            "reference": str(plage),
+        }
+        for plage in ws.merged_cells.ranges
+    ]
+
+
+def detecter_classeur(chemin: str | Path) -> dict:
+    """Décrit chaque feuille d'un classeur, sans en choisir une.
+
+    Les formules sont lues par la valeur qu'Excel a enregistrée (`data_only`).
+    Une formule sans valeur enregistrée arrive donc comme une cellule sans
+    valeur : ce module ne sait pas encore la distinguer, c'est la tâche T1.5.
+    """
+    chemin = Path(chemin)
+    classeur = openpyxl.load_workbook(chemin, data_only=True)
+    try:
+        feuilles = [
+            detecter_feuille(
+                [list(ligne) for ligne in ws.iter_rows(values_only=True)],
+                dimensions_excel=ws.dimensions,
+                fusions=_fusions(ws),
+                nom=ws.title,
+                etat="masquée" if ws.sheet_state != "visible" else "visible",
+            )
+            for ws in classeur.worksheets
+        ]
+    finally:
+        classeur.close()
+    return {"fichier": chemin.name, "feuilles": feuilles}
+
+
+def feuille_la_plus_remplie(resultat: dict) -> dict | None:
+    """Feuille qui porte le plus de cellules remplies, en cas d'absence de choix.
+
+    C'est une heuristique d'affichage, annoncée comme telle : elle ne remplace
+    pas le choix de l'utilisateur. À égalité, la première feuille l'emporte.
+    """
+    candidates = [f for f in resultat["feuilles"] if f["zone_utilisee"]]
+    if not candidates:
+        return None
+
+    def volume(feuille: dict) -> int:
+        zone = feuille["zone_utilisee"]
+        return (zone["max_ligne"] - zone["min_ligne"] + 1) * (
+            zone["max_colonne"] - zone["min_colonne"] + 1
+        )
+
+    return max(candidates, key=volume)

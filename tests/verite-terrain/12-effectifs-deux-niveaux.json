@@ -1,0 +1,21 @@
+{
+  "_note": "Gabarit d'un classeur fabriqué. Écrit d'après scripts/generer_classeurs.py, jamais d'après la sortie du détecteur.",
+  "_limite": "Le classeur est inventé : ce gabarit dit ce que le script a écrit, il ne remplace pas la lecture d'un vrai fichier par vous.",
+  "fichier": "12-effectifs-deux-niveaux.xlsx",
+  "redige_par": "scripts/generer_classeurs.py — construction du classeur",
+  "redige_le": "2026-12-12",
+  "feuille": "Effectifs",
+  "ligne_entete": 1,
+  "premiere_ligne_donnees": 3,
+  "derniere_ligne_donnees": 22,
+  "colonnes": [
+    { "lettre": "A", "intitule": "Site", "type": "texte", "utiliser": "oui" },
+    { "lettre": "B", "intitule": "2025 Entrées", "type": "entier", "utiliser": "oui" },
+    { "lettre": "C", "intitule": "2025 Sorties", "type": "entier", "utiliser": "oui" },
+    { "lettre": "D", "intitule": "2026 Entrées", "type": "entier", "utiliser": "oui" },
+    { "lettre": "E", "intitule": "2026 Sorties", "type": "entier", "utiliser": "oui" }
+  ],
+  "lignes_a_exclure": [],
+  "commentaires": "1. En-tête sur deux niveaux : ligne 1 « Site », « 2025 » (fusionné B1:C1), « 2026 » (fusionné D1:E1) ; ligne 2 « Entrées » et « Sorties ». « Site » est fusionné A1:A2. Les données commencent en ligne 3.\n2. Les intitulés de colonnes réunissent les deux niveaux : B « 2025 Entrées », C « 2025 Sorties », D « 2026 Entrées », E « 2026 Sorties ».\n3. 20 lignes de données, les cinq sites répétés quatre fois ; aucune fusion dans les lignes de données et aucune ligne de total.",
+  "_source": "scripts/generer_classeurs.py, effectifs() : en-tête lignes 1-2, données lignes 3 à 22."
+}

@@ -327,6 +327,9 @@ def main() -> int:
     options = analyseur.parse_args()
 
     dossier = options.dossier or (DOSSIER_KIT if options.kit else DOSSIER_REEL)
+    # Un chemin relatif part de la racine du dépôt, comme les autres scripts.
+    if not dossier.is_absolute():
+        dossier = RACINE / dossier
     seulement = CLES_KIT if options.kit and options.dossier is None else None
     index = gabarits()
 

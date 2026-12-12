@@ -1,0 +1,25 @@
+{
+  "_note": "Gabarit d'un classeur fabriqué. Écrit d'après scripts/generer_classeurs.py, jamais d'après la sortie du détecteur.",
+  "_limite": "Le classeur est inventé : ce gabarit dit ce que le script a écrit, il ne remplace pas la lecture d'un vrai fichier par vous.",
+  "fichier": "20-interventions-sous-total.xlsx",
+  "redige_par": "scripts/generer_classeurs.py — construction du classeur",
+  "redige_le": "2026-12-12",
+  "feuille": "Interventions",
+  "ligne_entete": 1,
+  "premiere_ligne_donnees": 2,
+  "derniere_ligne_donnees": 23,
+  "colonnes": [
+    { "lettre": "A", "intitule": "Date", "type": "date", "utiliser": "oui" },
+    { "lettre": "B", "intitule": "Technicien", "type": "texte", "utiliser": "oui" },
+    { "lettre": "C", "intitule": "Durée (h)", "type": "décimal", "utiliser": "oui" },
+    { "lettre": "D", "intitule": "Coût", "type": "décimal", "utiliser": "oui" }
+  ],
+  "lignes_a_exclure": [
+    { "ligne": 8, "raison": "Sous-total du premier bloc" },
+    { "ligne": 15, "raison": "Sous-total du deuxième bloc" },
+    { "ligne": 22, "raison": "Sous-total du troisième bloc" },
+    { "ligne": 23, "raison": "TOTAL général, en formule" }
+  ],
+  "commentaires": "1. Trois blocs de six interventions : lignes 2 à 7, 9 à 14, 16 à 21, soit 18 lignes de données.\n2. Après chaque bloc, une ligne « Sous-total » porte B son libellé et D un montant : lignes 8, 15 et 22.\n3. La ligne 23 « TOTAL » porte D en formule « =SUM(D2:D22) » sans valeur calculée enregistrée.\n4. Dans le deuxième bloc (lignes 9 à 14), les durées sont écrites en texte avec une virgule, par exemple « 5,4 » ligne 9 ; ailleurs ce sont des nombres.\n5. Les dates sont des dates Excel au format DD/MM/YYYY.",
+  "_source": "scripts/generer_classeurs.py, interventions() : trois blocs de six lignes, sous-total après chacun (8, 15, 22), TOTAL en 23 avec une formule."
+}

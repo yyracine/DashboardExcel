@@ -1,0 +1,19 @@
+{
+  "_note": "Gabarit d'un classeur fabriqué. Écrit d'après scripts/generer_classeurs.py, jamais d'après la sortie du détecteur.",
+  "_limite": "Le classeur est inventé : ce gabarit dit ce que le script a écrit, il ne remplace pas la lecture d'un vrai fichier par vous.",
+  "fichier": "19-mesures-formules-sans-valeur.xlsx",
+  "redige_par": "scripts/generer_classeurs.py — construction du classeur",
+  "redige_le": "2026-12-12",
+  "feuille": "Mesures",
+  "ligne_entete": 1,
+  "premiere_ligne_donnees": 2,
+  "derniere_ligne_donnees": 16,
+  "colonnes": [
+    { "lettre": "A", "intitule": "Quantité", "type": "entier", "utiliser": "oui" },
+    { "lettre": "B", "intitule": "Prix unitaire", "type": "décimal", "utiliser": "oui" },
+    { "lettre": "C", "intitule": "Total", "type": "décimal", "utiliser": "oui" }
+  ],
+  "lignes_a_exclure": [],
+  "commentaires": "1. Quinze lignes de données, 2 à 16, sans ligne de total.\n2. La colonne C ne contient que des formules (« =A2*B2 », etc.) et aucune valeur calculée n'est enregistrée dans le fichier : un lecteur qui ne calcule pas voit C vide. Excel l'affichera en ouvrant.\n3. Le total de chaque ligne a donc deux lectures possibles : la formule du fichier, ou un recalcul. Le produit doit choisir, et le dire, au lieu de lire un vide comme un zéro.",
+  "_source": "scripts/generer_classeurs.py, mesures() : 15 lignes (2 à 16), colonne C = f\"=A{ligne}*B{ligne}\" sans valeur mise en cache."
+}

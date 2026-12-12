@@ -1,9 +1,14 @@
 # Vérité terrain — gabarit de la tâche T0.2
 
 Ce dossier ne contient pas de données : il contient les fiches **à remplir par
-vous**, à la main, sur trois fichiers. Le but n'est pas de produire un joli
+vous**, à la main, sur vos fichiers. Le but n'est pas de produire un joli
 fichier, c'est de savoir ce que *vous* lisez dans un classeur, avant de le
 comparer à ce que l'application et les fiches en disent.
+
+Dix autres gabarits (fichiers `11` à `20`) portent sur les classeurs **fabriqués**
+par `scripts/generer_classeurs.py` : eux ne sont pas remplis par vous, ils sont
+écrits d'après le script. La section « Dix gabarits de classeurs fabriqués » plus
+bas dit pourquoi et ce qu'ils valent.
 
 ## L'ordre, et il compte
 
@@ -111,8 +116,39 @@ ils ne désignent aucune ligne d'aucun des trois classeurs.
 L'`_exemple.json` montre un gabarit entièrement rempli. Il porte sur un
 classeur imaginaire : il ne donne la réponse d'aucun des trois fichiers.
 
+## Dix gabarits de classeurs fabriqués (11 à 20)
+
+Les fichiers `11-…json` à `20-…json` portent sur les dix classeurs de
+`corpus/phase-0/classeurs-fabriques/`. Ils ne sont pas votre lecture :
+
+- chaque valeur (feuille, en-tête, lignes, colonnes, lignes écartées) se lit dans
+  la fonction de `scripts/generer_classeurs.py` qui écrit le classeur, et le
+  champ `_source` nomme cette fonction ;
+- `redige_par` le dit, et `_limite` rappelle que le classeur est inventé ;
+- la sortie du détecteur n'a pas servi à les remplir : le script de mesure n'a
+  été lancé qu'une fois les dix fichiers écrits.
+
+Ils servent à savoir si le détecteur lit ce que le script a écrit, pas à
+remplacer votre lecture d'un vrai classeur.
+
+| Gabarit | Piège du classeur fabriqué |
+|---|---|
+| `11-ventes-titre-et-date-texte.json` | titre fusionné, dates en texte, TOTAL |
+| `12-effectifs-deux-niveaux.json` | en-tête sur deux niveaux, fusions |
+| `13-stock-fusions-et-lignes-vides.json` | familles fusionnées, lignes vides |
+| `14-clients-dates-ambigues.json` | dates ambiguës, montants texte |
+| `15-notes-sous-totaux-au-milieu.json` | moyennes au milieu du tableau |
+| `16-commandes-plusieurs-feuilles.json` | trois feuilles, dont une vide |
+| `17-salaries-doublons-et-casse.json` | doublons de casse et d'accent |
+| `18-budget-colonnes-creuses.json` | colonne vide au milieu |
+| `19-mesures-formules-sans-valeur.json` | formules sans valeur calculée |
+| `20-interventions-sous-total.json` | sous-totaux, TOTAL en formule |
+
+Mesure des dix fichiers avec `scripts/mesurer_detection.py --dossier
+corpus/phase-0/classeurs-fabriques` : 83 concordances, 0 écart, code 0.
+
 ## After
 
-Ces fichiers ne sont lus par aucun test pour l'instant, et aucun code du
-produit ne s'en servira. Ils serviront en phase 1 à mesurer la détection des
-en-têtes et des types : un écart y sera un vrai défaut, pas une opinion.
+Ces gabarits ne sont lus par aucun test automatique : c'est
+`scripts/mesurer_detection.py` qui les lit, à la demande, et il ne modifie rien.
+Un écart y est un vrai défaut, pas une opinion.

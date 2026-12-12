@@ -1,0 +1,25 @@
+{
+  "_note": "Gabarit d'un classeur fabriqué. Écrit d'après scripts/generer_classeurs.py, jamais d'après la sortie du détecteur.",
+  "_limite": "Le classeur est inventé : ce gabarit dit ce que le script a écrit, il ne remplace pas la lecture d'un vrai fichier par vous.",
+  "fichier": "15-notes-sous-totaux-au-milieu.xlsx",
+  "redige_par": "scripts/generer_classeurs.py — construction du classeur",
+  "redige_le": "2026-12-12",
+  "feuille": "Notes",
+  "ligne_entete": 1,
+  "premiere_ligne_donnees": 2,
+  "derniere_ligne_donnees": 26,
+  "colonnes": [
+    { "lettre": "A", "intitule": "Matière", "type": "texte", "utiliser": "oui" },
+    { "lettre": "B", "intitule": "Élève", "type": "texte", "utiliser": "oui" },
+    { "lettre": "C", "intitule": "Note", "type": "décimal", "utiliser": "oui" }
+  ],
+  "lignes_a_exclure": [
+    { "ligne": 7, "raison": "Moyenne mathématiques" },
+    { "ligne": 13, "raison": "Moyenne français" },
+    { "ligne": 19, "raison": "Moyenne histoire" },
+    { "ligne": 25, "raison": "Moyenne sciences" },
+    { "ligne": 26, "raison": "Moyenne générale" }
+  ],
+  "commentaires": "1. Quatre matières de cinq élèves : 20 lignes de notes (2 à 6, 8 à 12, 14 à 18, 20 à 24).\n2. La colonne A n'est remplie qu'à la première ligne de chaque bloc, sans fusion.\n3. Après chaque bloc, une ligne de moyenne porte en B son libellé et en C la moyenne du bloc ; la ligne 26 est la moyenne générale, en gras.\n4. Les lignes de moyenne ne sont pas des élèves : elles s'écartent du tableau, elles ne comptent pas comme notes.",
+  "_source": "scripts/generer_classeurs.py, notes() : 4 blocs de 5 notes suivis d'une moyenne, puis la moyenne générale en 26."
+}

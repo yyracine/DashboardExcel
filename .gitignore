@@ -12,6 +12,10 @@ rapports/
 # Ils se régénèrent à la validation des colonnes, ils ne sont pas poussés.
 contrats/
 
+# Classeurs d'épreuve : fabriqués par scripts/generer_classeurs.py, ils se
+# régénèrent à volonté. Seule la notice du dossier est versionnée.
+corpus/phase-0/classeurs-fabriques/*.xlsx
+
 # Fichiers propres à l'outil de travail, pas au projet
 .cloud-attachments/
 .freebuff/

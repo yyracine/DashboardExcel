@@ -1,0 +1,20 @@
+{
+  "_note": "Gabarit d'un classeur fabriqué. Écrit d'après scripts/generer_classeurs.py, jamais d'après la sortie du détecteur.",
+  "_limite": "Le classeur est inventé : ce gabarit dit ce que le script a écrit, il ne remplace pas la lecture d'un vrai fichier par vous.",
+  "fichier": "16-commandes-plusieurs-feuilles.xlsx",
+  "redige_par": "scripts/generer_classeurs.py — construction du classeur",
+  "redige_le": "2026-12-12",
+  "feuille": "Commandes",
+  "ligne_entete": 1,
+  "premiere_ligne_donnees": 2,
+  "derniere_ligne_donnees": 19,
+  "colonnes": [
+    { "lettre": "A", "intitule": "Date", "type": "date", "utiliser": "oui" },
+    { "lettre": "B", "intitule": "Client", "type": "texte", "utiliser": "oui" },
+    { "lettre": "C", "intitule": "Quantité", "type": "entier", "utiliser": "oui" },
+    { "lettre": "D", "intitule": "Montant HT", "type": "décimal", "utiliser": "oui" }
+  ],
+  "lignes_a_exclure": [],
+  "commentaires": "1. Trois feuilles : « Commandes » (le tableau, 18 lignes de données, 2 à 19), « Synthèse » et « Feuille vide ».\n2. « Synthèse » a un titre en A1, puis trois lignes (3 à 5) qui portent un client en A et un montant en B : aucun en-tête de tableau, ce n'est pas une source de données.\n3. « Feuille vide » ne porte aucune valeur.\n4. Le gabarit nomme « Commandes », la seule feuille qui porte un tableau. Les dates y sont des dates Excel au format DD/MM/YYYY.",
+  "_source": "scripts/generer_classeurs.py, commandes() : feuille « Commandes » lignes 2 à 19, feuille « Synthèse » lignes 3 à 5, feuille « Feuille vide » sans valeur."
+}

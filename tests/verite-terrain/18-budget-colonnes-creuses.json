@@ -1,0 +1,20 @@
+{
+  "_note": "Gabarit d'un classeur fabriqué. Écrit d'après scripts/generer_classeurs.py, jamais d'après la sortie du détecteur.",
+  "_limite": "Le classeur est inventé : ce gabarit dit ce que le script a écrit, il ne remplace pas la lecture d'un vrai fichier par vous.",
+  "fichier": "18-budget-colonnes-creuses.xlsx",
+  "redige_par": "scripts/generer_classeurs.py — construction du classeur",
+  "redige_le": "2026-12-12",
+  "feuille": "Budget",
+  "ligne_entete": 2,
+  "premiere_ligne_donnees": 3,
+  "derniere_ligne_donnees": 16,
+  "colonnes": [
+    { "lettre": "A", "intitule": "Poste", "type": "texte", "utiliser": "oui" },
+    { "lettre": "B", "intitule": "Prévu", "type": "décimal", "utiliser": "oui" },
+    { "lettre": "C", "intitule": "…", "type": "inconnu", "utiliser": "non" },
+    { "lettre": "D", "intitule": "Réalisé", "type": "décimal", "utiliser": "oui" }
+  ],
+  "lignes_a_exclure": [],
+  "commentaires": "1. Le titre est en A1 ; l'en-tête est en ligne 2 ; les données vont de la ligne 3 à la ligne 16 (14 postes).\n2. La colonne C n'a aucun intitulé et reste vide sur toutes les lignes. Son entrée est gardée ici, avec « utiliser » à non : sauter la lettre décalerait la lecture de D.\n3. Le nom du fichier dit « colonnes creuses » au pluriel, mais la construction ne laisse vide que la colonne C, au milieu du tableau. Aucune colonne vide ne borde les données : A, B et D sont remplies.",
+  "_source": "scripts/generer_classeurs.py, budget() : en-tête ligne 2 sans intitulé en C, données lignes 3 à 16, colonne C jamais remplie."
+}

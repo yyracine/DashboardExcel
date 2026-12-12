@@ -242,6 +242,8 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 - §38 : l'unicité d'une colonne porte sur l'**intitulé affiché** (casse, accents et espaces ignorés), pas sur l'en-tête du fichier ; deux en-têtes identiques sont un fait, et renommer une colonne débloque la validation. Une seule règle, dans le contrat.
 - §39 : changer le type d'une colonne recalcule son profil **sur le serveur** (`POST /colonne`) ; les fautes sont celles du type choisi, et le contrat porte les mêmes alertes ; un décimal ne passe pas un type entier ; un type inconnu est refusé (code `type`).
 - §40 : un conflit bloquant est un choix que la colonne ne peut pas tenir (type `date` sans date lisible, mesure non numérique, rôle date sur un autre type) ; une colonne ignorée ne bloque rien ; le serveur rend le conflit **et son message**, l'écran désactive le bouton, et la validation refuse sans l'écran ; un rôle inconnu est refusé (code `role`).
+- §41 : dix classeurs **fabriqués** éprouvent la détection (`scripts/generer_classeurs.py`, dossier `corpus/phase-0/classeurs-fabriques/`, graine fixe, provenance dans les propriétés). Ils ne comptent **pas** comme les fichiers réels de la décision 16 : `etat_phase0.py` affiche toujours 5/15.
+- §42 : chaque classeur fabriqué a son gabarit de vérité terrain (`tests/verite-terrain/11-…` à `20-…`), écrit d'après `scripts/generer_classeurs.py` et non d'après la sortie du détecteur ; la mesure du dossier sort en **code 0** (83 concordances, 0 écart), sans prouver la détection sur de vrais fichiers.
 - `AGENT.md` §8 : `RESUME.md` ne cite **aucun hash de commit fixe** ; on écrit `git log -1 --oneline`, et « voir la page Actions » pour la CI. Seul le journal des sessions cite des hashes, car ils racontent un événement passé.
 
 ## 7. Historique des sessions
@@ -280,12 +282,14 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 | 12/12/2026 | **T1.9** : recalcul du profil au changement de type. `profilage.profiler_colonne` reçoit `type_impose`, le vocabulaire des types passe dans `profilage.TYPES` (importé par `contrat`), un décimal devient une faute dans une colonne « entier » ; `validation.profil_type` et `POST /colonne` rendent la colonne recalculée ; `valider_fichier` recalcule avant le contrat ; la page remplace la ligne et liste les valeurs fautives avec leur raison. `DECISIONS.md` §39, 7 tests dans `test_validation.py`, 3 dans `test_profilage.py`. Mesure réelle : `PANNES` colonne `A` en « texte » → 56 valeurs fautives, contrat avec la même alerte. Suite : 207 tests OK, `next build` OK, `etat_phase0.py` code 0, kit 0 ligne modifiée. |
 | 12/12/2026 | **Correction de T1.8** (demandée par vous) : le contrat refusait deux `nom` identiques, donc renommer une colonne ne débloquait pas un fichier à deux en-têtes identiques. `contrat.valider_contrat` fait porter l'unicité sur `intitule` et laisse `nom` libre ; la règle de doublon de l'écran E3 est retirée pour n'en garder qu'une. `DECISIONS.md` §38, amendement de §32 et §37. Tests : `test_meme_nom_d_origine_accepte`, `test_intitule_en_double`, `test_renommer_debloque_deux_en_tetes_identiques`. Suite : 196 tests OK. Les 15 classeurs du corpus n'ont aucune collision d'en-tête : la preuve est un classeur fabriqué. |
 | 12/12/2026 | **Relecture de T1.10** (demandée par vous) : un type ou un rôle inconnu envoyé hors écran est refusé avec sa lettre de colonne au lieu d'être ignoré en silence (`_erreur_type`, `_erreur_role`, partagées par `profil_type` et `valider_fichier`, refus avant toute lecture) ; `_apercu_valeurs` ne relit plus les cellules ; l'écran E3 calcule le profil une fois par colonne et par rendu, et rétablit le choix d'avant quand le serveur refuse ; `_zone` partage la lecture de la zone entre les deux routes. Sortie comparée à la version du commit précédent sur `PANNES.xlsx` : identique (table lue, 8 validations, 6 recalculs), sauf le message voulu d'un type inconnu. Amendement de `DECISIONS.md` §40. Suite : 219 tests OK, `next build` OK, `etat_phase0.py` code 0. Commit `49d1c45` (5 fichiers), pas poussé. L'API a été relancée : `POST /colonne` avec le type `pourcentage` rend 400 « « pourcentage » n'est pas un type connu (…) » et un rôle inconnu rend 400 code `role`. La page n'a pas été revue à l'écran après ce changement. |
+| 12/12/2026 | **Dix classeurs d'épreuve** (demandés par vous) : `scripts/generer_classeurs.py` écrit `corpus/phase-0/classeurs-fabriques/` (graine fixe, provenance dans les propriétés du fichier, `.xlsx` ignorés par Git, notice versionnée). `DECISIONS.md` §41 : ils ne comptent **pas** comme fichiers réels, `etat_phase0.py` affiche toujours 5/15. Détection mesurée sur le dossier : 40 concordances contre `inventaire.py`, 0 écart, 10 non mesurables (aucun gabarit), code 2. Inventaire : 10 fichiers, 18 alertes, rapport `rapports/inventaire-fabriques.md`, code 0. `mesurer_detection.py` accepte maintenant un `--dossier` relatif (il appelait `relative_to` sur un chemin non résolu). Non commité. |
+| 12/12/2026 | **Gabarits des dix classeurs fabriqués** (demandés par vous) : un gabarit par classeur dans `tests/verite-terrain/` (`11-…` à `20-…`), écrit d'après `scripts/generer_classeurs.py` et non d'après la sortie du détecteur ; `_source` nomme la fonction et `redige_par` dit « construction du classeur ». `DECISIONS.md` §42. Mesure du dossier : **83 concordances, 0 écart, 0 non mesurable, code 0**. Un `?` reste affiché sur `13`, non compté : le gabarit écarte trois lignes vides, la comparaison ne sait confronter que des totaux ; le détecteur, lui, nomme ces trois lignes vides. Les quatre gabarits réels restent vides et `etat_phase0.py` reste à 5/15. Non commité. |
 | 10/12/2026 | **T1.5, formules sans valeur** : `detecter_classeur` relit le classeur sans `data_only`, `_formules` donne leurs positions ; une ligne qui n'en contient qu'une n'est plus « vide », elle est comptée et nommée (`lignes_formule`), et une colonne de formules n'est pas dite vide (décision 19, §34). 3 tests de plus. Suite : 135 tests OK. Aucun classeur du corpus n'a de formule sans valeur : seule la preuve par tests existe. |
 
 ## 8. Prochaine action
 
 1. **Remplir les quatre gabarits réels encore vides** (MASSE SALARIALE, MENAGER, PANNES, SALARIES), à la main et classeur ouvert : sans eux, `scripts/mesurer_detection.py` reste en code 2 et T1.1 ne peut pas être déclarée bonne.
-2. **Augmenter le corpus réel vers 15 classeurs** (décision 16) avant de conclure sur la détection.
+2. **Augmenter le corpus réel vers 15 classeurs** (décision 16) avant de conclure sur la détection. Dix classeurs d'épreuve existent (décision 41) et chacun a maintenant son gabarit (décision 42, mesure du dossier en code 0), mais ils sont inventés : ils ne remplacent aucun fichier réel.
 3. **T1.3 et T1.4 sont faites** : contrat de dataset (décision 32), import et liste des feuilles avec refus nommés (décision 33).
 4. **T1.5 à T1.10 sont faites** : lignes vides et colonnes (décision 34), écran E2 et correction de zone (décision 35), dates et numéros de série (décision 36), écran E3 de validation des colonnes (décision 37), recalcul du profil pour le type choisi (décision 39), règles bloquantes et messages (décision 40). La suite de la phase 1 : **T1.11** (persistance et versionnement du contrat), **T1.12** (exclusion de lignes par vous), puis **T1.13** (test de bout en bout sur tout le corpus).
 5. Après chaque étape : `.venv/Scripts/python scripts/etat_phase0.py; echo "CODE=$?"` doit rester à **0**, et la suite de tests doit passer.
@@ -293,12 +297,20 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 ## 9. Ce qui est modifié et non commité (au 12/12/2026)
 
 ```
+ M .gitignore                      (classeurs d'épreuve ignorés)
+ M DECISIONS.md                    (décisions 41 et 42)
+ M RESUME.md                       (ce paragraphe, le journal, §6 et §8)
+ M scripts/mesurer_detection.py    (un --dossier relatif part de la racine)
+ M tests/verite-terrain/LISEZ-MOI.md  (dix gabarits de classeurs fabriqués)
+?? scripts/generer_classeurs.py    (les dix classeurs d'épreuve)
+?? corpus/phase-0/classeurs-fabriques/LISEZ-MOI.md
+?? tests/verite-terrain/11-… à 20-….json  (dix gabarits de classeurs fabriqués)
  M tests/verite-terrain/01-titre-et-commentaire.json   (rempli par l'utilisateur)
  M tests/verite-terrain/05-nombres-en-texte.json      (rempli par l'utilisateur)
  M tests/verite-terrain/06-sous-totaux-au-milieu.json (rempli par l'utilisateur)
 ```
 
-T1.1 à T1.10 sont commités et poussés ; la CI est verte. La relecture de T1.10 est commitée en local, pas encore poussée. Voir `git log -1 --oneline` et la page Actions du dépôt.
+T1.1 à T1.10 sont commités et poussés ; la CI est verte. La relecture de T1.10 est commitée en local, pas encore poussée. Les dix classeurs d'épreuve et leurs dix gabarits ne sont pas commités. Voir `git log -1 --oneline` et la page Actions du dépôt.
 
 Ces trois fichiers appartiennent à l'utilisateur : ne pas les committer sans demande explicite (`AGENT.md` §3).
 

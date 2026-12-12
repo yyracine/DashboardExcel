@@ -1,0 +1,20 @@
+{
+  "_note": "Gabarit d'un classeur fabriqué. Écrit d'après scripts/generer_classeurs.py, jamais d'après la sortie du détecteur.",
+  "_limite": "Le classeur est inventé : ce gabarit dit ce que le script a écrit, il ne remplace pas la lecture d'un vrai fichier par vous.",
+  "fichier": "17-salaries-doublons-et-casse.xlsx",
+  "redige_par": "scripts/generer_classeurs.py — construction du classeur",
+  "redige_le": "2026-12-12",
+  "feuille": "Salariés",
+  "ligne_entete": 1,
+  "premiere_ligne_donnees": 2,
+  "derniere_ligne_donnees": 27,
+  "colonnes": [
+    { "lettre": "A", "intitule": "Nom", "type": "texte", "utiliser": "oui" },
+    { "lettre": "B", "intitule": "Prénom", "type": "texte", "utiliser": "oui" },
+    { "lettre": "C", "intitule": "Service", "type": "texte", "utiliser": "oui" },
+    { "lettre": "D", "intitule": "Salaire brut", "type": "décimal", "utiliser": "oui" }
+  ],
+  "lignes_a_exclure": [],
+  "commentaires": "1. Vingt-six lignes de données, 2 à 27, sans ligne de total.\n2. Quatre noms sont volontairement écrits autrement : ligne 9 « LÉGER » en majuscules, ligne 13 « martin » en minuscules avec un espace final, ligne 17 « DUPONT » en majuscules, ligne 21 « Leger » sans accent.\n3. Ces quatre lignes ressemblent à des doublons, mais aucun doublon n'est prouvé : les vingt-six prénoms sont tous différents, et « Leger » (ligne 21) perd son accent. Le détecteur doit nommer ces lignes et laisser la décision ouverte.\n4. Les cinq noms de base sont Dupont, Martin, Léger, Moreau et Simon, chacun répété ; les prénoms sont inventés et tous différents.",
+  "_source": "scripts/generer_classeurs.py, salaries() : 26 lignes (2 à 27), noms modifiés aux rangees 7, 11, 15 et 19, soit les lignes 9, 13, 17 et 21."
+}

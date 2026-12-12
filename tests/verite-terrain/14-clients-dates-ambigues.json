@@ -1,0 +1,20 @@
+{
+  "_note": "Gabarit d'un classeur fabriqué. Écrit d'après scripts/generer_classeurs.py, jamais d'après la sortie du détecteur.",
+  "_limite": "Le classeur est inventé : ce gabarit dit ce que le script a écrit, il ne remplace pas la lecture d'un vrai fichier par vous.",
+  "fichier": "14-clients-dates-ambigues.xlsx",
+  "redige_par": "scripts/generer_classeurs.py — construction du classeur",
+  "redige_le": "2026-12-12",
+  "feuille": "Clients",
+  "ligne_entete": 1,
+  "premiere_ligne_donnees": 2,
+  "derniere_ligne_donnees": 31,
+  "colonnes": [
+    { "lettre": "A", "intitule": "Client", "type": "texte", "utiliser": "oui" },
+    { "lettre": "B", "intitule": "Inscription", "type": "date", "utiliser": "oui" },
+    { "lettre": "C", "intitule": "Encours", "type": "décimal", "utiliser": "oui" },
+    { "lettre": "D", "intitule": "Remise", "type": "décimal", "utiliser": "oui" }
+  ],
+  "lignes_a_exclure": [],
+  "commentaires": "1. Trente lignes de données, lignes 2 à 31, sans ligne de total.\n2. La colonne B est du texte jj/mm/aaaa, avec un jour et un mois tirés entre 1 et 12 : « 12/03/2026 » se lit 12 mars ou 3 décembre, les deux lectures sont possibles.\n3. La colonne C est un nombre sur deux lignes et un texte sur la troisième (lignes 2, 5, 8, …) au format « 1 234,56 » : espace des milliers, virgule décimale.\n4. La colonne D ne prend que trois valeurs : 0, 0,05 et 0,10.",
+  "_source": "scripts/generer_classeurs.py, clients() : 30 lignes (2 à 31), date texte à jour et mois < 13, encours texte quand rangee % 3 == 0."
+}

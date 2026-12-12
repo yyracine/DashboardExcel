@@ -887,3 +887,64 @@ La spécification demande deux choses que l'écran E3 ne faisait pas : le bouton
 ```
 
 `test_validation.py` : 44 tests, dont `test_type_date_sans_aucune_date_bloque`, `test_date_ecrite_en_texte_ne_bloque_pas` (la colonne `A` du classeur de test garde 3 fautes de forme et aucun conflit), `test_nombres_qui_pourraient_etre_des_dates_bloquent` (numéros de série : la question n'a pas de réponse, le type date bloque), `test_colonne_vide_en_date_bloque`, `test_mesure_textuelle_bloque`, `test_mesure_numerique_ne_bloque_pas`, `test_role_date_sur_texte_bloque`, `test_role_ignore_ne_bloque_rien`, `test_role_inconnu_refuse` et `test_validation_refusee_par_un_conflit_bloquant` (le contrat n'est pas construit, le problème commence par « colonne B : »). Suite complète : 219 tests, code 0.
+
+## 41. Dix classeurs fabriqués pour éprouver la détection
+
+La décision 16 demande **quinze fichiers réels** avant de juger la détection, et le corpus réel s'arrête à cinq. Vous avez demandé les dix classeurs qui manquent. Or une règle de fond interdit d'inventer une donnée, et `etat_phase0.py` compte les classeurs du dossier `fichiers-utilisateur/` comme **fichiers réels** : dix fichiers fabriqués posés là feraient passer le compte à 15/15 et le seuil de la phase 1 serait atteint par des données inventées. Ce serait une mesure fausse, pas un progrès.
+
+**Options**
+
+| Option | Conséquence |
+|---|---|
+| Dix fichiers fabriqués dans `fichiers-utilisateur/` | Le compte affiche 15/15. Mais le seuil de la décision 16 mesure la variété du monde réel ; dix fichiers inventés la remplacent par ma propre imagination. Le contrôle dirait « seuil atteint » sans qu'aucun classeur de vous n'ait été ajouté. |
+| Refuser et attendre dix fichiers réels | Honnête, mais la détection reste sans pièges connus à éprouver, alors que les écrans existent et que le kit ne couvre que dix cas. |
+| Dix fichiers fabriqués dans un dossier à part, nommés comme tels | La détection s'éprouve sur des pièges précis, le compte des fichiers réels ne bouge pas, et chaque fichier porte sa provenance dans ses propriétés. |
+
+**Décision** : troisième option. `scripts/generer_classeurs.py` fabrique dix classeurs dans `corpus/phase-0/classeurs-fabriques/`, avec une graine fixe (deux exécutions donnent les mêmes valeurs). Chaque classeur porte dans ses propriétés la phrase « données inventées, aucune donnée réelle ». Le dossier a sa notice (`LISEZ-MOI.md`, versionnée) ; les `.xlsx` sont ignorés par Git, comme `rapports/`, puisqu'ils se régénèrent.
+
+Les pièges couverts : titre fusionné et dates écrites en texte, en-tête sur deux niveaux, famille fusionnée avec ligne vide entre blocs, dates ambiguës et montants tantôt texte tantôt nombre, moyennes au milieu du tableau, classeur à trois feuilles dont une vide, doublons avec casse, accent et espace, colonne vide au milieu et au bord, totaux en formules sans valeur calculée, sous-total au milieu et TOTAL en formule.
+
+**Raisons** : un piège connu vaut mieux qu'un fichier de plus ; et le compte des fichiers réels doit rester vrai, sinon la décision 16 ne veut plus rien dire.
+
+**Conséquences assumées**
+
+- `etat_phase0.py` continue d'afficher « 5/15 fichier(s) réel(s) » : le seuil de la phase 1 reste **non atteint**, et c'est exact.
+- Ces dix classeurs ne prouvent rien sur la variété réelle : ils prouvent que le détecteur et les écrans tiennent sur des pièges choisis par moi. La phrase du journal doit le dire à chaque fois.
+- Mesurés sans gabarit de vérité terrain, ils sortent en code 2 (« incomplet, aucun écart »). Un gabarit par fichier (`tests/verite-terrain/`) reste nécessaire pour dire si le détecteur a raison.
+- Un classeur fabriqué peut ressembler à un vrai : le nom commence par un numéro (11 à 20), le dossier est distinct, et la provenance est dans les propriétés du fichier. Si un doute subsiste, ouvrir `Fichier → Informations` dans Excel.
+
+**Vérifier**
+
+```
+.venv/Scripts/python scripts/generer_classeurs.py; echo "CODE=$?"
+.venv/Scripts/python scripts/mesurer_detection.py --dossier corpus/phase-0/classeurs-fabriques; echo "CODE=$?"
+.venv/Scripts/python scripts/etat_phase0.py; echo "CODE=$?"
+```
+
+## 42. Dix gabarits de vérité terrain, écrits d'après la construction
+
+La décision 41 a laissé les dix classeurs fabriqués sans gabarit : la mesure sortait en code 2, elle décrivait sans juger. Vous avez demandé un gabarit par classeur, « à partir de leur construction dans le script et non de la sortie du détecteur ».
+
+**Décision** : `tests/verite-terrain/11-…json` à `tests/verite-terrain/20-…json`, un par classeur. Chaque valeur (feuille, ligne d'en-tête, première et dernière ligne de données, colonnes, lignes écartées) se lit dans la fonction de `scripts/generer_classeurs.py` qui écrit le fichier ; le champ `_source` nomme cette fonction. La sortie du détecteur n'a pas servi à les remplir : `scripts/mesurer_detection.py` n'a été lancé qu'après l'écriture des dix fichiers.
+
+**Conventions, et pourquoi**
+
+- `redige_par` ne dit pas « yy » : ces gabarits ne sont pas votre lecture, ils disent ce que le script a écrit (`scripts/generer_classeurs.py — construction du classeur`). Le classeur étant inventé, aucune lecture humaine n'ajoute d'information ; la limite est écrite dans `_limite`.
+- `derniere_ligne_donnees` est la dernière ligne qui porte une valeur, même un total : c'est la convention des gabarits `01` et `06`, et c'est ce que `detection.analyser_donnees` appelle `derniere_ligne`. La ligne de total est en plus dans `lignes_a_exclure`.
+- Pour l'en-tête sur deux niveaux (`12`), `ligne_entete` vaut 1, la première ligne d'intitulés ; la seconde est décrite dans `commentaires`, et `premiere_ligne_donnees` vaut 3.
+- Pour le classeur à trois feuilles (`16`), le gabarit nomme « Commandes », seule feuille qui porte un tableau.
+- Le fichier `18` s'appelle « colonnes creuses » mais la construction ne met qu'une colonne vide, C, au milieu : le gabarit dit cela, pas le nom du fichier.
+
+**Résultat mesuré**
+
+```
+.venv/Scripts/python scripts/mesurer_detection.py --dossier corpus/phase-0/classeurs-fabriques; echo "CODE=$?"
+```
+
+83 concordances, 0 écart, 0 non mesurable, **code 0**. Un `?` reste affiché sur `13` : le gabarit écarte trois lignes vides (6, 11, 16), or la comparaison ne sait confronter que des lignes de total ; le détecteur, lui, voit ces trois lignes et le dit (« 3 ligne(s) vide(s) dans la zone : 6, 11, 16 »). Ce n'est ni un écart ni une non-mesure, et le bilan ne le compte pas.
+
+**Conséquences assumées**
+
+- Le code 0 ne dit pas que la détection est bonne sur de vrais fichiers : il dit qu'elle est d'accord avec la construction de dix fichiers que j'ai écrits. La décision 16 reste non atteinte (5/15 fichiers réels) et les quatre gabarits réels restent vides.
+- Un gabarit écrit d'après un script ne peut pas révéler un piège que le script n'a pas voulu : il vérifie que le détecteur lit ce qui a été écrit, il ne remplace pas votre lecture d'un classeur réel.
+- Si un classeur fabriqué change, son gabarit doit changer dans le même geste : `_source` dit où regarder, et la mesure signalera l'écart.

@@ -1,0 +1,24 @@
+{
+  "_note": "Gabarit d'un classeur fabriqué. Écrit d'après scripts/generer_classeurs.py, jamais d'après la sortie du détecteur.",
+  "_limite": "Le classeur est inventé : ce gabarit dit ce que le script a écrit, il ne remplace pas la lecture d'un vrai fichier par vous.",
+  "fichier": "13-stock-fusions-et-lignes-vides.xlsx",
+  "redige_par": "scripts/generer_classeurs.py — construction du classeur",
+  "redige_le": "2026-12-12",
+  "feuille": "Stock",
+  "ligne_entete": 1,
+  "premiere_ligne_donnees": 2,
+  "derniere_ligne_donnees": 20,
+  "colonnes": [
+    { "lettre": "A", "intitule": "Famille", "type": "texte", "utiliser": "oui" },
+    { "lettre": "B", "intitule": "Article", "type": "texte", "utiliser": "oui" },
+    { "lettre": "C", "intitule": "Quantité", "type": "entier", "utiliser": "oui" },
+    { "lettre": "D", "intitule": "Prix unitaire", "type": "décimal", "utiliser": "oui" }
+  ],
+  "lignes_a_exclure": [
+    { "ligne": 6, "raison": "ligne vide entre deux familles" },
+    { "ligne": 11, "raison": "ligne vide entre deux familles" },
+    { "ligne": 16, "raison": "ligne vide entre deux familles" }
+  ],
+  "commentaires": "1. Quatre familles de quatre articles : 16 lignes de données, lignes 2 à 5, 7 à 10, 12 à 15, 17 à 20.\n2. La colonne A n'est remplie qu'à la première ligne du bloc, puis fusionnée sur le bloc entier (A2:A5, A7:A10, A12:A15, A17:A20) : elle ne se lit pas ligne à ligne, elle se reporte.\n3. Les lignes 6, 11 et 16 sont vides : elles séparent les familles et ne portent aucune donnée.",
+  "_source": "scripts/generer_classeurs.py, stock() : quatre blocs de quatre articles, une ligne vide après chaque bloc, dernière donnée en 20."
+}

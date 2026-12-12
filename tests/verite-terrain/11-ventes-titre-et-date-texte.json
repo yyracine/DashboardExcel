@@ -1,0 +1,20 @@
+{
+  "_note": "Gabarit d'un classeur fabriqué. Écrit d'après scripts/generer_classeurs.py, jamais d'après la sortie du détecteur : les lignes et les colonnes sont celles que le script écrit.",
+  "_limite": "Le classeur est inventé : ce gabarit dit ce que le script a écrit, il ne remplace pas la lecture d'un vrai fichier par vous.",
+  "fichier": "11-ventes-titre-et-date-texte.xlsx",
+  "redige_par": "scripts/generer_classeurs.py — construction du classeur",
+  "redige_le": "2026-12-12",
+  "feuille": "Ventes 2026",
+  "ligne_entete": 3,
+  "premiere_ligne_donnees": 4,
+  "derniere_ligne_donnees": 28,
+  "colonnes": [
+    { "lettre": "A", "intitule": "Agence", "type": "texte", "utiliser": "oui" },
+    { "lettre": "B", "intitule": "Date", "type": "date", "utiliser": "oui" },
+    { "lettre": "C", "intitule": "Référence", "type": "texte", "utiliser": "oui" },
+    { "lettre": "D", "intitule": "Montant", "type": "décimal", "utiliser": "oui" }
+  ],
+  "lignes_a_exclure": [{ "ligne": 28, "raison": "TOTAL du tableau" }],
+  "commentaires": "1. Le titre est en A1, fusionné A1:D1 ; la ligne 2 est vide ; l'en-tête est en ligne 3.\n2. La colonne B porte 24 dates écrites en texte (jj/mm/aaaa), pas des dates Excel : le type lisible est date, la forme est du texte.\n3. La ligne 28 ne porte que A « TOTAL » et D un montant : c'est un total, écarté des 24 lignes de données.",
+  "_source": "scripts/generer_classeurs.py, ventes() : données lignes 4 à 27 (24 lignes), TOTAL en 28."
+}

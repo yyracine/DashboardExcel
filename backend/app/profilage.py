@@ -56,6 +56,10 @@ ORDRE_JOUR = "jj/mm"
 ORDRE_MOIS = "mm/jj"
 ORDRES = (ORDRE_JOUR, ORDRE_MOIS)
 
+# Types qu'une colonne peut recevoir. C'est le vocabulaire du produit : le
+# contrat de dataset (T1.3) importe cette liste au lieu de la recopier.
+TYPES = ("entier", "décimal", "date", "texte", "booléen", "mixte")
+
 SEUIL_MAJORITE = 0.6
 SEUIL_QUASI_VIDE = 0.05
 LIMITE_EXEMPLES = 10
@@ -230,6 +234,13 @@ def _fautes(
                         "nombre écrit en texte : même contenu, autre format",
                     )
                 )
+            elif (
+                type_retenu == "entier"
+                and isinstance(valeur, float)
+                and not valeur.is_integer()
+            ):
+                # Un type entier choisi par l'utilisateur (T1.9) : 10.5 ne passe pas.
+                fautes.append(_faute(numero, valeur, "décimal dans une colonne d'entiers"))
         elif type_retenu == "date":
             if famille != "date":
                 fautes.append(
@@ -271,6 +282,7 @@ def profiler_colonne(
     premiere_ligne: int = 1,
     numeros: Sequence[int] | None = None,
     limite: int = LIMITE_EXEMPLES,
+    type_impose: str | None = None,
 ) -> dict:
     """Profil d'une colonne. `valeurs` arrive dans l'ordre des lignes de données.
 
@@ -280,7 +292,11 @@ def profiler_colonne(
     au milieu) : chaque valeur garde alors son vrai numéro de ligne.
     `limite` borne les exemples rendus, fautes et absences écrites ; l'écran E3
     demande tout, pour donner la raison de chaque valeur qu'il affiche.
+    `type_impose` remplace le type majoritaire par le type choisi par
+    l'utilisateur (tâche T1.9) : les fautes sont alors celles de ce type.
     """
+    if type_impose is not None and type_impose not in TYPES:
+        raise ValueError(f"type inconnu : {type_impose!r}")
     valeurs = list(valeurs)
     if numeros is None:
         numeros = range(premiere_ligne, premiere_ligne + len(valeurs))
@@ -294,7 +310,7 @@ def profiler_colonne(
 
     familles = Counter(categorie(v) for _, v in utiles)
     types_observes = Counter(type_stockage(v) for _, v in remplies)
-    type_retenu = _type_retenu(familles, utiles)
+    type_retenu = type_impose or _type_retenu(familles, utiles)
 
     fautes = _fautes(type_retenu, utiles)
 

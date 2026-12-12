@@ -54,12 +54,12 @@ from typing import Any, Sequence
 from backend.app import config
 from backend.app.detection import CONFIANCE
 from backend.app.lecture import normaliser
+from backend.app.profilage import TYPES
 
 # Version du schéma. Un contrat d'une autre version est refusé, jamais relu
 # « au mieux » : une version inconnue peut vouloir dire autre chose.
 VERSION = 1
 
-TYPES = ("entier", "décimal", "date", "texte", "booléen", "mixte")
 ROLES = ("date", "dimension", "mesure", "ignorée")
 
 RE_ZONE = re.compile(r"^[A-Z]{1,3}[1-9][0-9]*:[A-Z]{1,3}[1-9][0-9]*$")

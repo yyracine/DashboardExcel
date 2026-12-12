@@ -229,5 +229,26 @@ class TestCardinalite(unittest.TestCase):
         )
 
 
+class TestTypeImpose(unittest.TestCase):
+    """Tâche T1.9 : le type choisi remplace le type majoritaire."""
+
+    def test_type_impose_remplace_le_type_majoritaire(self) -> None:
+        profil = profiler_colonne([1, 2, 3], type_impose="texte")
+        self.assertEqual(profil["type"], "texte")
+        self.assertEqual(profil["fautives_total"], 3)
+
+    def test_type_impose_entier_signale_les_decimaux(self) -> None:
+        profil = profiler_colonne([1, 2.5], type_impose="entier")
+        self.assertEqual(profil["fautives_total"], 1)
+        self.assertEqual(
+            profil["valeurs_fautives"][0]["raison"],
+            "décimal dans une colonne d'entiers",
+        )
+
+    def test_type_impose_inconnu_refuse(self) -> None:
+        with self.assertRaises(ValueError):
+            profiler_colonne([1], type_impose="pourcentage")
+
+
 if __name__ == "__main__":
     unittest.main()

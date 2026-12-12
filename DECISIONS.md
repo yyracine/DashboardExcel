@@ -797,3 +797,44 @@ L'écran E3 (tâche T1.8, décision 37) permet de renommer une colonne. Or un cl
 `test_contrat.py` : 25 tests, dont `test_meme_nom_d_origine_accepte` (deux `nom` identiques, deux `intitule` différents → contrat valide) et `test_intitule_en_double` (`RÉGION` face à `Région` → refus). `test_validation.py` : 24 tests, dont `test_renommer_debloque_deux_en_tetes_identiques` : un classeur à deux colonnes `Montant` / `MONTANT` est refusé tel quel, puis validé après avoir renommé la colonne `B` en `Montant HT`, et le contrat garde `("Montant", "Montant")` et `("MONTANT", "Montant HT")`. Suite complète : 196 tests, code 0.
 
 **Limites** : ces deux tests prouvent la règle et le renommage, pas l'affichage de l'écran E3. Aucun classeur réel à en-têtes identiques n'a été essayé, parce que le corpus n'en contient aucun.
+
+## 39. Le profil d'une colonne se recalcule pour le type choisi (T1.9)
+
+L'écran E3 (décision 37) laissait changer le type d'une colonne, mais le profil affiché restait celui du fichier : choisir « texte » sur une colonne de montants ne montrait aucune valeur fautive, et le contrat recevait les alertes du type d'origine. Le type choisi ne servait donc qu'à écrire un mot dans le contrat.
+
+**Options**
+
+| Option | Conséquence |
+|---|---|
+| Recalculer dans le navigateur | Les règles de faute existent déjà côté serveur (`profilage`) : une seconde version dans la page divergerait, comme les deux copies de lecture de la décision 31. |
+| Ne recalculer qu'à la validation | L'écran afficherait un profil que le contrat contredit : la liste des valeurs fautives ne serait pas celle du type choisi. |
+| Recalculer sur le serveur, à chaque changement | Une seule règle, celle du profilage ; l'écran affiche le profil du type choisi, et le contrat reçoit les mêmes alertes. |
+
+**Décision** : troisième option.
+
+- `profilage.profiler_colonne` reçoit `type_impose` : le type majoritaire est remplacé, et les fautes sont celles de ce type. Un type inconnu lève `ValueError` : c'est une erreur de programmation, pas une réponse à l'utilisateur.
+- Le vocabulaire des types vit dans `profilage.TYPES` ; `contrat` l'importe au lieu de le recopier. Une seule liste pour le profilage, le contrat et l'écran.
+- `validation.profil_type` rend une colonne de la même forme que `colonnes_fichier`, pour que l'écran remplace la ligne sans rien recomposer. `POST /colonne` la sert. Un type inconnu est refusé (code `type`, 400), une lettre hors zone aussi (code `colonne`, 400) : rien n'est deviné.
+- `valider_fichier` recalcule les colonnes dont le type est imposé **avant** de construire le contrat : la confiance et les alertes du contrat décrivent le type retenu. Un type inconnu n'est pas imposé : le contrat le refuse avec son message (décision 32), pour ne pas changer ce message.
+- **Un décimal ne passe pas un type entier** : `10.5` dans une colonne choisie « entier » est une faute (« décimal dans une colonne d'entiers »). Le type entier n'était proposé que si toutes les valeurs étaient entières, donc la règle ne changeait rien ; elle devient nécessaire dès que vous pouvez l'imposer.
+- Une colonne sans aucune valeur reste « à vérifier », même avec un type imposé : `_confiance` regarde aussi `nb_remplies`.
+- L'écran compare le type du profil reçu au choix courant : une réponse qui arrive après un autre changement est ignorée, jamais affichée à la place du bon profil.
+
+**Raisons** : le type choisi doit changer ce que l'écran montre, sinon le choix est décoratif. Et le contrat doit porter les alertes du type qu'il enregistre, sinon l'écran et le contrat disent deux choses différentes du même tableau.
+
+**Conséquences assumées**
+
+- Chaque changement de type relit le classeur : un fichier local, une feuille, une colonne. La réponse a été obtenue à chaque essai ; la durée n'a pas été mesurée. Si un classeur devient lent, la lecture sera gardée en mémoire ; ce n'est pas fait.
+- Rien n'est enregistré : le type choisi vit dans la page, et le contrat n'est pas encore sauvegardé (tâche T1.11).
+- Le profil recalculé ne change ni la complétude ni les faits de dates : seuls le type, les fautes, la confiance et les alertes changent.
+- La page n'a pas de test automatique (comme le reste de l'interface) : le recalcul a été vérifié à la main sur `PANNES.xlsx`, colonne A passée en « texte » (56 valeurs fautives, et le contrat porte la même alerte).
+
+**Vérifier**
+
+```
+.venv/Scripts/python -m unittest discover -s tests -p "test_validation.py" -v
+.venv/Scripts/python -m unittest discover -s tests -p "test_profilage.py" -v
+.venv/Scripts/python -m unittest discover -s tests
+```
+
+`test_validation.py` : 32 tests, dont `test_type_impose_texte_liste_les_nombres` (colonne `C` en « texte » → 3 valeurs fautives, lignes 3, 4 et 6, raison « nombre dans une colonne de texte : à examiner »), `test_type_impose_entier_signale_les_decimaux` (`10.5` en « entier » → une faute ligne 2) `test_valider_recalcule_les_alertes_du_type_choisi` (le contrat porte « 3 valeur(s) fautive(s) », pas celle du fichier) et `test_type_impose_sur_colonne_sans_valeur_reste_a_verifier` (une colonne vide imposée en « texte » reste « à vérifier »). `test_profilage.py` : 3 tests de plus. Suite complète : 207 tests, code 0.

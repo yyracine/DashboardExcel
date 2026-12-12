@@ -9,6 +9,8 @@ Ce module prépare ce que l'écran E3 affiche, et rien de plus :
   valeur fautive ;
 - les lignes que la détection écarte (vides, total, en-tête répété), nommées ;
 - la question des dates quand la colonne en pose une (tâche T1.7) ;
+- le **recalcul** d'une colonne pour le type que vous choisissez (tâche
+  T1.9) : les valeurs qui ne passent pas ce type, avec leur raison ;
 - la **validation** : le contrat de dataset (tâche T1.3) est construit avec les
   choix de l'écran, ou refusé avec la liste de tout ce qui bloque.
 
@@ -27,9 +29,10 @@ T1.11, l'exclusion de lignes par vous la tâche T1.12.
 
 Usage :
 
-    from backend.app.validation import colonnes_fichier, valider_fichier
+    from backend.app.validation import colonnes_fichier, profil_type, valider_fichier
 
     colonnes_fichier("PANNES.xlsx", "Pannes")
+    profil_type("PANNES.xlsx", "Pannes", "C", "texte")
     valider_fichier("PANNES.xlsx", "Pannes")
 """
 
@@ -39,7 +42,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Sequence
 
-from openpyxl.utils import get_column_letter
+from openpyxl.utils import column_index_from_string, get_column_letter
 
 from backend.app.contrat import ContratInvalide, construire_contrat
 from backend.app.dates import analyser_colonne
@@ -47,7 +50,7 @@ from backend.app.detection import A_VERIFIER, AMBIGU, FIABLE
 from backend.app.ecran import CHAMPS, lire_fichier
 from backend.app.importation import FichierRefuse
 from backend.app.lecture import est_vide, texte, valeur
-from backend.app.profilage import profiler_colonne
+from backend.app.profilage import TYPES, profiler_colonne
 
 # Rôle proposé pour un type de colonne. C'est une convention, écrite ici pour
 # être discutée, pas une vérité : l'écran peut changer chaque rôle.
@@ -143,7 +146,7 @@ def _confiance(intitule: str, profil: dict, questions: list) -> str:
     """
     if questions:
         return AMBIGU
-    if not intitule or profil["type"] == "vide" or profil["fautives_total"]:
+    if not intitule or profil["nb_remplies"] == 0 or profil["fautives_total"]:
         return A_VERIFIER
     return FIABLE
 
@@ -179,18 +182,23 @@ def _colonne(
     colonne: int,
     niveaux: Sequence[int],
     numeros: Sequence[int],
+    type_impose: str | None = None,
 ) -> dict:
     """Profil proposé d'une colonne et ses faits de dates.
 
     Les faits de dates ne sont calculés que si la colonne porte **déjà** une
     date, réelle ou écrite : une colonne de montants ne reçoit pas d'alerte
     « ces nombres pourraient être des dates » (décision 36).
+    `type_impose` remplace le type proposé par le type choisi (tâche T1.9) :
+    les fautes, la confiance et les alertes décrivent alors ce type.
     """
     intitule = _intitule(grille, niveaux, colonne)
     valeurs = [valeur(grille, numero, colonne) for numero in numeros]
     # Toutes les fautes, pas seulement les dix premiers exemples : l'aperçu
     # affiche vingt valeurs et chacune doit porter sa raison.
-    profil = profiler_colonne(valeurs, intitule, numeros=numeros, limite=len(valeurs))
+    profil = profiler_colonne(
+        valeurs, intitule, numeros=numeros, limite=len(valeurs), type_impose=type_impose
+    )
     faits = analyser_colonne(valeurs, epoch, intitule, numeros=numeros)
 
     lettre = get_column_letter(colonne)
@@ -233,17 +241,12 @@ def _colonne(
     }
 
 
-def colonnes_fichier(
-    fichier: str,
-    feuille: str,
-    zone: dict | None = None,
-    dossier: str | Path | None = None,
+def _lecture(
+    fichier: str, feuille: str, zone: dict | None, dossier: str | Path | None
 ) -> dict:
-    """Colonnes proposées pour la validation, avec leurs profils et leurs alertes.
+    """Grille, en-tête, numéros des lignes de données et lignes écartées.
 
-    `zone` est la correction de l'écran E2 (cinq nombres) : sans elle, la
-    détection propose. Les lignes écartées ne sont pas profilées, mais elles
-    sont listées : rien ne disparaît en silence.
+    Une seule lecture sert l'écran, le recalcul d'une colonne et la validation.
     """
     lu = lire_fichier(fichier, feuille, correction=zone, dossier=dossier)
     etat = lu["etat"]
@@ -261,12 +264,38 @@ def colonnes_fichier(
         raise FichierRefuse(
             "donnees", f"« {feuille} » : aucune ligne de données à valider"
         )
+    return {
+        "etat": etat,
+        "grille": lu["grille"],
+        "epoch": lu["epoch"],
+        "niveaux": etat["entete"]["niveaux"] if etat["entete"] else (),
+        "numeros": numeros,
+        "ecartees": ecartees,
+        "bornes": bornes,
+    }
 
-    niveaux = etat["entete"]["niveaux"] if etat["entete"] else ()
+
+def _table(
+    fichier: str,
+    feuille: str,
+    lecture: dict,
+    imposes: dict[str, str] | None = None,
+) -> dict:
+    """Colonnes de la zone, profilées ; `imposes` donne un type par lettre."""
+    etat = lecture["etat"]
+    bornes = lecture["bornes"]
     colonnes = [
-        _colonne(lu["grille"], lu["epoch"], index, niveaux, numeros)
+        _colonne(
+            lecture["grille"],
+            lecture["epoch"],
+            index,
+            lecture["niveaux"],
+            lecture["numeros"],
+            type_impose=(imposes or {}).get(get_column_letter(index)),
+        )
         for index in range(bornes["min_colonne"], bornes["max_colonne"] + 1)
     ]
+    numeros = lecture["numeros"]
     return {
         "fichier": fichier,
         "feuille": feuille,
@@ -277,8 +306,66 @@ def colonnes_fichier(
         "derniere_ligne": numeros[-1],
         "nb_lignes": len(numeros),
         "colonnes": colonnes,
-        "lignes_exclues": ecartees,
+        "lignes_exclues": lecture["ecartees"],
     }
+
+
+def colonnes_fichier(
+    fichier: str,
+    feuille: str,
+    zone: dict | None = None,
+    dossier: str | Path | None = None,
+) -> dict:
+    """Colonnes proposées pour la validation, avec leurs profils et leurs alertes.
+
+    `zone` est la correction de l'écran E2 (cinq nombres) : sans elle, la
+    détection propose. Les lignes écartées ne sont pas profilées, mais elles
+    sont listées : rien ne disparaît en silence.
+    """
+    return _table(fichier, feuille, _lecture(fichier, feuille, zone, dossier))
+
+
+def profil_type(
+    fichier: str,
+    feuille: str,
+    colonne: str,
+    type_impose: str,
+    zone: dict | None = None,
+    dossier: str | Path | None = None,
+) -> dict:
+    """Profil d'une colonne recalculé pour le type choisi (tâche T1.9).
+
+    Rend la même forme qu'une colonne de `colonnes_fichier`, pour que l'écran
+    remplace la ligne sans rien recomposer : le type, les fautes, la confiance
+    et les alertes décrivent le type demandé. Un type inconnu ou une lettre
+    hors zone est refusé, jamais deviné.
+    """
+    if type_impose not in TYPES:
+        raise FichierRefuse(
+            "type",
+            f"« {type_impose} » n'est pas un type connu ({', '.join(TYPES)})",
+        )
+    lecture = _lecture(fichier, feuille, zone, dossier)
+    lettre = str(colonne or "").strip().upper()
+    try:
+        index = column_index_from_string(lettre)
+    except ValueError:
+        index = None
+    bornes = lecture["bornes"]
+    if index is None or not bornes["min_colonne"] <= index <= bornes["max_colonne"]:
+        raise FichierRefuse(
+            "colonne",
+            f"« {colonne} » n'est pas une colonne de la zone "
+            f"{lecture['etat']['reference_utilisee']}",
+        )
+    return _colonne(
+        lecture["grille"],
+        lecture["epoch"],
+        index,
+        lecture["niveaux"],
+        lecture["numeros"],
+        type_impose=type_impose,
+    )
 
 
 # --------------------------------------------------------------------------
@@ -305,7 +392,8 @@ def _choix(propose: dict, colonnes: Sequence[dict] | None) -> tuple[dict, list[s
         demandes[lettre] = entree
 
     # Une seule construction, pour les colonnes demandées et les autres : le
-    # nom d'origine, la confiance et les alertes viennent toujours du fichier.
+    # nom d'origine, la confiance et les alertes viennent de la mesure, faite
+    # pour le type retenu (le type choisi, ou celui du fichier).
     choix: dict[str, dict] = {}
     for lettre, base in propose.items():
         demande = demandes.get(lettre, {})
@@ -338,7 +426,17 @@ def valider_fichier(
     un refus est une réponse normale de la validation, pas une panne. Aucun
     fichier n'est écrit : l'enregistrement est la tâche T1.11.
     """
-    table = colonnes_fichier(fichier, feuille, zone=zone, dossier=dossier)
+    # Un type choisi change les fautes : le profil est recalculé avant le
+    # contrat, pour que ses alertes décrivent le type retenu (tâche T1.9). Un
+    # type inconnu n'est pas imposé : le contrat le refuse avec son message.
+    imposes: dict[str, str] = {}
+    for entree in colonnes or []:
+        lettre = str(entree.get("lettre") or "").strip().upper()
+        if lettre and entree.get("type") in TYPES:
+            imposes[lettre] = entree["type"]
+    table = _table(
+        fichier, feuille, _lecture(fichier, feuille, zone, dossier), imposes
+    )
     propose = {colonne["lettre"]: colonne for colonne in table["colonnes"]}
     choix, problemes = _choix(propose, colonnes)
     if problemes:

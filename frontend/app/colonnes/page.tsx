@@ -10,6 +10,10 @@
  * La question des dates (tâche T1.7) se pose ici, une colonne à la fois : la
  * réponse est appliquée par `POST /dates`, et rien n'est enregistré tant que le
  * contrat de dataset n'est pas sauvegardé (tâche T1.11).
+ *
+ * Changer un type (tâche T1.9) demande au serveur le profil recalculé de cette
+ * colonne : les valeurs qui ne passent pas le type choisi arrivent avec leur
+ * raison, et remplacent le profil du fichier pour cette colonne.
  */
 
 import Link from "next/link";
@@ -125,6 +129,7 @@ function Contenu() {
 
   const [table, setTable] = useState<Table | null>(null);
   const [choix, setChoix] = useState<Record<string, Choix>>({});
+  const [profils, setProfils] = useState<Record<string, Colonne>>({});
   const [selection, setSelection] = useState("");
   const [erreur, setErreur] = useState("");
   const [chargement, setChargement] = useState("");
@@ -153,6 +158,7 @@ function Contenu() {
           ),
         );
         setSelection(reponse.colonnes[0]?.lettre ?? "");
+        setProfils({});
         setValidation(null);
         setApplication(null);
       })
@@ -160,7 +166,18 @@ function Contenu() {
       .finally(() => setChargement(""));
   }, [requete, fichier, feuille]);
 
-  const colonne = table?.colonnes.find((c) => c.lettre === selection) ?? null;
+  /** Profil recalculé pour le type choisi, ou profil du fichier.
+   *
+   * Le type est comparé au choix courant : une réponse qui arrive après un
+   * autre changement est ignorée, jamais affichée à la place du bon profil.
+   */
+  function profilDe(colonne: Colonne): Colonne {
+    const profil = profils[colonne.lettre];
+    return profil && profil.type === choix[colonne.lettre]?.type ? profil : colonne;
+  }
+
+  const base = table?.colonnes.find((c) => c.lettre === selection) ?? null;
+  const colonne = base ? profilDe(base) : null;
 
   function modifier(lettre: string, champ: keyof Choix, valeur: string) {
     setChoix((actuel) => ({
@@ -182,14 +199,54 @@ function Contenu() {
     return zone;
   }
 
+  /** Appel au serveur avec son message d'attente ; un refus s'affiche.
+   *
+   * Rend `null` quand l'appel échoue : l'appelant n'a rien à appliquer.
+   */
+  async function lancer<T>(
+    message: string,
+    action: () => Promise<T>,
+  ): Promise<T | null> {
+    setErreur("");
+    setChargement(message);
+    try {
+      return await action();
+    } catch (probleme) {
+      setErreur(messageDe(probleme));
+      return null;
+    } finally {
+      setChargement("");
+    }
+  }
+
+  async function changerType(lettre: string, type: string) {
+    modifier(lettre, "type", type);
+    const profil = await lancer(
+      `recalcul du profil de la colonne ${lettre}`,
+      () =>
+        appeler<Colonne>("/colonne", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            fichier,
+            feuille,
+            colonne: lettre,
+            type,
+            zone: zoneDemandee(),
+          }),
+        }),
+    );
+    if (profil) {
+      setProfils((actuel) => ({ ...actuel, [lettre]: profil }));
+    }
+  }
+
   async function valider() {
     if (!table) {
       return;
     }
-    setErreur("");
-    setChargement("vérification du tableau");
-    try {
-      const reponse = await appeler<Validation>("/colonnes", {
+    const reponse = await lancer("vérification du tableau", () =>
+      appeler<Validation>("/colonnes", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -202,12 +259,10 @@ function Contenu() {
           lignes_exclues: table.lignes_exclues.map((l) => l.ligne),
           zone: zoneDemandee(),
         }),
-      });
+      }),
+    );
+    if (reponse) {
       setValidation(reponse);
-    } catch (probleme) {
-      setErreur(messageDe(probleme));
-    } finally {
-      setChargement("");
     }
   }
 
@@ -215,31 +270,26 @@ function Contenu() {
     lettre: string,
     reponse: { jour_mois?: string; series?: boolean },
   ) {
-    setErreur("");
-    setChargement("application de votre réponse");
-    try {
-      setApplication(
-        await appeler<Application>("/dates", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            fichier,
-            feuille,
-            colonne: lettre,
-            jour_mois: reponse.jour_mois ?? null,
-            series: reponse.series ?? null,
-          }),
+    const application = await lancer("application de votre réponse", () =>
+      appeler<Application>("/dates", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          fichier,
+          feuille,
+          colonne: lettre,
+          jour_mois: reponse.jour_mois ?? null,
+          series: reponse.series ?? null,
         }),
-      );
-    } catch (probleme) {
-      setErreur(messageDe(probleme));
-    } finally {
-      setChargement("");
+      }),
+    );
+    if (application) {
+      setApplication(application);
     }
   }
 
   const avecAlertes = table
-    ? table.colonnes.filter((c) => c.alertes.length > 0).length
+    ? table.colonnes.filter((c) => profilDe(c).alertes.length > 0).length
     : 0;
 
   return (
@@ -313,80 +363,83 @@ function Contenu() {
                   </tr>
                 </thead>
                 <tbody>
-                  {table.colonnes.map((c) => (
-                    <tr
-                      key={c.lettre}
-                      className={c.lettre === selection ? "ligne-choisie" : ""}
-                    >
-                      <th>{c.lettre}</th>
-                      <td>
-                        <input
-                          type="text"
-                          aria-label={`Intitulé de la colonne ${c.lettre}`}
-                          value={choix[c.lettre]?.intitule ?? c.nom}
-                          onChange={(e) =>
-                            modifier(c.lettre, "intitule", e.target.value)
-                          }
-                        />
-                      </td>
-                      <td>
-                        <select
-                          aria-label={`Type de la colonne ${c.lettre}`}
-                          value={choix[c.lettre]?.type ?? c.type}
-                          onChange={(e) =>
-                            modifier(c.lettre, "type", e.target.value)
-                          }
-                        >
-                          {TYPES.map((type) => (
-                            <option key={type} value={type}>
-                              {type}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td>
-                        <select
-                          aria-label={`Rôle de la colonne ${c.lettre}`}
-                          value={choix[c.lettre]?.role ?? c.role}
-                          onChange={(e) =>
-                            modifier(c.lettre, "role", e.target.value)
-                          }
-                        >
-                          {ROLES.map((role) => (
-                            <option key={role} value={role}>
-                              {role}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td>
-                        {c.completude === null
-                          ? "—"
-                          : `${Math.round(c.completude * 100)} % (${c.remplies}/${c.nb_lignes})`}
-                      </td>
-                      <td>
-                        <span className={classeConfiance(c.confiance)}>
-                          {c.confiance}
-                        </span>
-                      </td>
-                      <td>
-                        {c.alertes.length === 0
-                          ? "aucune"
-                          : `${c.alertes.length}`}
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelection(c.lettre);
-                            setApplication(null);
-                          }}
-                        >
-                          Valeurs
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {table.colonnes.map((c) => {
+                    const profil = profilDe(c);
+                    return (
+                      <tr
+                        key={c.lettre}
+                        className={c.lettre === selection ? "ligne-choisie" : ""}
+                      >
+                        <th>{c.lettre}</th>
+                        <td>
+                          <input
+                            type="text"
+                            aria-label={`Intitulé de la colonne ${c.lettre}`}
+                            value={choix[c.lettre]?.intitule ?? c.nom}
+                            onChange={(e) =>
+                              modifier(c.lettre, "intitule", e.target.value)
+                            }
+                          />
+                        </td>
+                        <td>
+                          <select
+                            aria-label={`Type de la colonne ${c.lettre}`}
+                            value={choix[c.lettre]?.type ?? c.type}
+                            onChange={(e) =>
+                              void changerType(c.lettre, e.target.value)
+                            }
+                          >
+                            {TYPES.map((type) => (
+                              <option key={type} value={type}>
+                                {type}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td>
+                          <select
+                            aria-label={`Rôle de la colonne ${c.lettre}`}
+                            value={choix[c.lettre]?.role ?? c.role}
+                            onChange={(e) =>
+                              modifier(c.lettre, "role", e.target.value)
+                            }
+                          >
+                            {ROLES.map((role) => (
+                              <option key={role} value={role}>
+                                {role}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td>
+                          {profil.completude === null
+                            ? "—"
+                            : `${Math.round(profil.completude * 100)} % (${profil.remplies}/${profil.nb_lignes})`}
+                        </td>
+                        <td>
+                          <span className={classeConfiance(profil.confiance)}>
+                            {profil.confiance}
+                          </span>
+                        </td>
+                        <td>
+                          {profil.alertes.length === 0
+                            ? "aucune"
+                            : `${profil.alertes.length}`}
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelection(c.lettre);
+                              setApplication(null);
+                            }}
+                          >
+                            Valeurs
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -396,8 +449,9 @@ function Contenu() {
                 : "Aucune alerte sur ces colonnes : la validation peut se faire directement."}
             </p>
             <p className="adresse">
-              Le profil affiché décrit le fichier. Changer un type ne le
-              recalcule pas encore : c&apos;est la tâche T1.9.
+              Changer un type recalcule le profil de cette colonne : les
+              valeurs qui ne passent pas le type choisi sont listées avec leur
+              raison.
             </p>
           </section>
 
@@ -412,6 +466,12 @@ function Contenu() {
                 {colonne.valeurs.length} affichée(s). Les valeurs fautives
                 gardent leur texte d&apos;origine et leur raison.
               </p>
+              {base && colonne.type !== base.type && (
+                <p className="raison">
+                  Profil recalculé pour le type «&nbsp;{colonne.type}&nbsp;» :{" "}
+                  {colonne.fautives_total} valeur(s) fautive(s).
+                </p>
+              )}
               <div className="apercu">
                 <table>
                   <thead>

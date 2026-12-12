@@ -61,6 +61,16 @@ class ChoixColonne(BaseModel):
     role: str | None = None
 
 
+class ProfilDemande(BaseModel):
+    """Demande de recalcul du profil d'une colonne pour un type choisi."""
+
+    fichier: str
+    feuille: str
+    colonne: str
+    type: str
+    zone: ZoneChoisie | None = None
+
+
 class ValidationColonnes(BaseModel):
     """Demande de validation du tableau, telle que l'écran l'envoie."""
 
@@ -165,6 +175,23 @@ def colonnes(
             }
         )
         return validation.colonnes_fichier(fichier, feuille, zone=zone)
+    except FichierRefuse as erreur:
+        return _reponse_refus(erreur)
+
+
+@app.post("/colonne")
+def colonne_recalculee(demande: ProfilDemande) -> dict:
+    """Profil d'une colonne recalculé pour le type choisi (tâche T1.9)."""
+    try:
+        return validation.profil_type(
+            demande.fichier,
+            demande.feuille,
+            demande.colonne,
+            demande.type,
+            zone=validation.zone_demandee(
+                demande.zone.model_dump() if demande.zone else None
+            ),
+        )
     except FichierRefuse as erreur:
         return _reponse_refus(erreur)
 

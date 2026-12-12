@@ -11,7 +11,9 @@ le type et le rôle proposés ; la complétude calculée sur les lignes de donn�
 les lignes écartées nommées ; la question des dates et ses deux lectures ; la
 confiance de chaque colonne ; l'aperçu borné avec la raison des valeurs
 fautives ; l'absence de faits de dates sur une colonne de nombres ; le contrat
-de dataset construit avec les choix de l'écran, et chaque refus qui le bloque.
+de dataset construit avec les choix de l'écran, et chaque refus qui le bloque ;
+le profil recalculé pour un type choisi (tâche T1.9), avec les valeurs qui ne
+passent pas ce type.
 
 Ce qui n'est pas vérifié ici : l'affichage (la page
 `frontend/app/colonnes/page.tsx` n'a pas de test dans le projet), la détection
@@ -36,6 +38,7 @@ if str(RACINE) not in sys.path:
 from backend.app.importation import FichierRefuse  # noqa: E402
 from backend.app.validation import (  # noqa: E402
     colonnes_fichier,
+    profil_type,
     valider_fichier,
     zone_demandee,
 )
@@ -424,6 +427,88 @@ class TestRefus(Base):
         with self.assertRaises(FichierRefuse) as contexte:
             colonnes_fichier("vide.xlsx", "Ventes", dossier=self.dossier)
         self.assertEqual(contexte.exception.code, "donnees")
+
+
+class TestRecalcul(Base):
+    """Tâche T1.9 : le profil d'une colonne pour le type choisi."""
+
+    def test_type_impose_texte_liste_les_nombres(self) -> None:
+        profil = profil_type(
+            "budget.xlsx", "Ventes", "C", "texte", dossier=self.dossier
+        )
+        self.assertEqual(profil["type"], "texte")
+        self.assertEqual(profil["fautives_total"], 3)
+        fautes = [valeur for valeur in profil["valeurs"] if valeur["raison"]]
+        self.assertEqual([faute["ligne"] for faute in fautes], [3, 4, 6])
+        self.assertEqual(
+            {faute["raison"] for faute in fautes},
+            {"nombre dans une colonne de texte : à examiner"},
+        )
+
+    def test_type_impose_date_signale_les_dates_ecrites(self) -> None:
+        profil = profil_type(
+            "budget.xlsx", "Ventes", "A", "date", dossier=self.dossier
+        )
+        self.assertEqual(profil["fautives_total"], 3)
+        self.assertEqual(
+            {valeur["raison"] for valeur in profil["valeurs"] if valeur["raison"]},
+            {"date écrite en texte"},
+        )
+
+    def test_type_impose_entier_signale_les_decimaux(self) -> None:
+        self.fabriquer(
+            [
+                ["Montant", "Libellé"],
+                [10.5, "a"],
+                [3, "b"],
+            ],
+            nom="decimaux.xlsx",
+        )
+        profil = profil_type(
+            "decimaux.xlsx", "Ventes", "A", "entier", dossier=self.dossier
+        )
+        self.assertEqual(profil["type"], "entier")
+        self.assertEqual(profil["fautives_total"], 1)
+        fautes = [valeur for valeur in profil["valeurs"] if valeur["raison"]]
+        self.assertEqual([faute["ligne"] for faute in fautes], [2])
+        self.assertEqual(fautes[0]["raison"], "décimal dans une colonne d'entiers")
+
+    def test_type_impose_sur_colonne_sans_valeur_reste_a_verifier(self) -> None:
+        self.fabriquer(
+            [["A", "Vide", "C"], [1, None, 2], [3, None, 4]],
+            nom="vide.xlsx",
+        )
+        profil = profil_type(
+            "vide.xlsx", "Ventes", "B", "texte", dossier=self.dossier
+        )
+        self.assertEqual(profil["remplies"], 0)
+        self.assertEqual(profil["confiance"], "à vérifier")
+
+    def test_type_inconnu_refuse(self) -> None:
+        with self.assertRaises(FichierRefuse) as refus:
+            profil_type("budget.xlsx", "Ventes", "C", "pourcentage", dossier=self.dossier)
+        self.assertEqual(refus.exception.code, "type")
+        self.assertIn("n'est pas un type connu", str(refus.exception))
+
+    def test_colonne_hors_zone_refusee(self) -> None:
+        with self.assertRaises(FichierRefuse) as refus:
+            profil_type("budget.xlsx", "Ventes", "Z", "texte", dossier=self.dossier)
+        self.assertEqual(refus.exception.code, "colonne")
+
+    def test_valider_recalcule_les_alertes_du_type_choisi(self) -> None:
+        resultat = valider_fichier(
+            "budget.xlsx",
+            "Ventes",
+            colonnes=[{"lettre": "C", "type": "texte"}],
+            dossier=self.dossier,
+        )
+        self.assertTrue(resultat["valide"])
+        colonne = resultat["contrat"]["colonnes"][2]
+        self.assertEqual(colonne["type"], "texte")
+        self.assertEqual(colonne["confiance"], "à vérifier")
+        alertes = " ".join(colonne["alertes"])
+        self.assertIn("3 valeur(s) fautive(s)", alertes)
+        self.assertNotIn("1 valeur(s) fautive(s)", alertes)
 
 
 if __name__ == "__main__":

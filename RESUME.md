@@ -250,6 +250,7 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 | 10/12/2026 | **T1.7** : `backend/app/dates.py` (numéros de série lus avec le point de départ du classeur, question jour/mois avec les deux lectures, application des réponses), routes `GET /dates` et `POST /dates`, `profilage.date_ecrite` reçoit `ordre`, `ecran.lire_fichier` rend la grille et le point de départ des dates, `DECISIONS.md` §36, 17 tests dans `test_dates.py`. Mesure kit : `03` convertit 20 valeurs dont les 3 séries attendues ; `04` pose 15 questions et convertit 18 valeurs en `mm/jj`. Suite : 169 tests OK. |
 | 10/12/2026 | Relecture de T1.7 : une date écrite sans ambiguïté porte la règle « date écrite, sans ambiguïté » (elle disait « (None) » sans réponse), une réponse inconnue est refusée par le code `reponse` au lieu de passer pour « pas répondu », la borne haute de `lire_serie` disparaît (elle était fausse en 1904). `tests/test_dates.py` : 19 tests. Suite : 171 tests OK, `scripts/etat_phase0.py` code 0, kit 0 ligne modifiée. Commit `daf9073`, CI verte (run 48553881834). |
 | 12/12/2026 | **T1.8** : écran E3. `backend/app/validation.py` (colonnes proposées, aperçu avec la raison de chaque faute, lignes écartées, question des dates, contrat), routes `GET /colonnes` et `POST /colonnes`, `frontend/app/colonnes/page.tsx`, lien E2 → E3, `tests/test_validation.py` (23 tests), `DECISIONS.md` §37 ; `profilage.profiler_colonne` reçoit `limite`, `dates.analyser_colonne` reçoit `numeros`. Mesure réelle : les 5 classeurs validés sans changement ; kit `04` → 18 conversions en `mm/jj`. Suite : 194 tests OK, `next build` OK, `etat_phase0.py` code 0. |
+| 12/12/2026 | Commit `0578e38` (T1.8, unicité sur l'intitulé, relecture) poussé ; CI verte (run 48975013816, job `tests` success, 5 étapes utiles OK). |
 | 12/12/2026 | **Relecture de T1.8 et de la règle d'unicité** : `lecture.valeur` remplace les deux copies de l'accès à une cellule (`validation._case`, `dates._valeur`), et `test_lecture.py` garde les quatre modules ; `profilage` borne aussi les absences écrites par `limite`, donc l'aperçu E3 donne la raison de chaque valeur ; `_choix` construit chaque colonne une seule fois ; le champ `alertes` inutilisé quitte la réponse E3 et l'en-tête s'affiche ; `aria-label` sur les champs. Suite : 197 tests OK, `next build` OK. |
 | 12/12/2026 | **Correction de T1.8** (demandée par vous) : le contrat refusait deux `nom` identiques, donc renommer une colonne ne débloquait pas un fichier à deux en-têtes identiques. `contrat.valider_contrat` fait porter l'unicité sur `intitule` et laisse `nom` libre ; la règle de doublon de l'écran E3 est retirée pour n'en garder qu'une. `DECISIONS.md` §38, amendement de §32 et §37. Tests : `test_meme_nom_d_origine_accepte`, `test_intitule_en_double`, `test_renommer_debloque_deux_en_tetes_identiques`. Suite : 196 tests OK. Les 15 classeurs du corpus n'ont aucune collision d'en-tête : la preuve est un classeur fabriqué. |
 | 10/12/2026 | **T1.5, formules sans valeur** : `detecter_classeur` relit le classeur sans `data_only`, `_formules` donne leurs positions ; une ligne qui n'en contient qu'une n'est plus « vide », elle est comptée et nommée (`lignes_formule`), et une colonne de formules n'est pas dite vide (décision 19, §34). 3 tests de plus. Suite : 135 tests OK. Aucun classeur du corpus n'a de formule sans valeur : seule la preuve par tests existe. |
@@ -265,27 +266,12 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 ## 9. Ce qui est modifié et non commité (au 12/12/2026)
 
 ```
- M AGENT.md                        (nombre de tests)
- M backend/app/contrat.py          (décision 38 : unicité sur l'intitulé)
- M backend/app/dates.py            (T1.8 : numéros de ligne des exemples)
- M backend/app/lecture.py          (valeur d'une cellule, une seule version)
- M backend/app/main.py             (T1.8 : routes GET et POST /colonnes)
- M backend/app/profilage.py        (T1.8 : limite des exemples de fautes)
- M DECISIONS.md                    (décisions 37 et 38)
- M frontend/app/globals.css        (T1.8 : tableau des colonnes, badges)
- M frontend/app/zone/page.tsx      (T1.8 : lien vers E3 avec la zone)
- M RESUME.md
- M tests/test_contrat.py           (décision 38 : deux tests)
- M tests/test_lecture.py           (quatre modules, lecture.valeur)
  M tests/verite-terrain/01-titre-et-commentaire.json   (rempli par l'utilisateur)
  M tests/verite-terrain/05-nombres-en-texte.json      (rempli par l'utilisateur)
  M tests/verite-terrain/06-sous-totaux-au-milieu.json (rempli par l'utilisateur)
-?? backend/app/validation.py
-?? frontend/app/colonnes/page.tsx
-?? tests/test_validation.py
 ```
 
-T1.1 à T1.7 sont commités et poussés ; **T1.8 est écrit et vérifié, pas encore commité**. Voir `git log -1 --oneline` et la page Actions du dépôt.
+T1.1 à T1.8 sont commités et poussés ; la CI est verte. Voir `git log -1 --oneline` et la page Actions du dépôt.
 
 Ces trois fichiers appartiennent à l'utilisateur : ne pas les committer sans demande explicite (`AGENT.md` §3).
 

@@ -114,7 +114,8 @@ class TestConstruction(unittest.TestCase):
             feuille="Feuille 1",
             zone="A1:B2",
             colonnes=[
-                colonne(nom=niveau, confiance=niveau) for niveau in CONFIANCE
+                colonne(nom=niveau, intitule=niveau, confiance=niveau)
+                for niveau in CONFIANCE
             ],
             cree_le=CREE_LE,
         )
@@ -173,11 +174,32 @@ class TestRefus(unittest.TestCase):
         problemes = self.modifier(["colonnes", 1, "role"], "ignoree")
         self.assertTrue(any("role" in p for p in problemes))
 
-    def test_colonne_en_double(self) -> None:
-        # Même nom à la casse et aux accents près : refusé, car deux colonnes
-        # indistinguables rendraient toute requête ambiguë.
-        problemes = self.modifier(["colonnes", 1, "nom"], "RÉGION")
-        self.assertTrue(any("répète" in p for p in problemes))
+    def test_meme_nom_d_origine_accepte(self) -> None:
+        # Un fichier peut porter deux en-têtes identiques : c'est un fait, pas
+        # une faute. Renommer l'un des deux doit suffire à valider (décision 38).
+        contrat = construire_contrat(
+            fichier="f.xlsx",
+            feuille="Feuille 1",
+            zone="A1:B2",
+            colonnes=[
+                colonne(nom="Montant"),
+                colonne(nom="MONTANT", intitule="Montant HT"),
+            ],
+            cree_le=CREE_LE,
+        )
+        self.assertEqual(
+            [c["nom"] for c in contrat["colonnes"]], ["Montant", "MONTANT"]
+        )
+        self.assertEqual(valider_contrat(contrat), [])
+
+    def test_intitule_en_double(self) -> None:
+        # Même intitulé affiché à la casse et aux accents près : refusé, car
+        # deux colonnes indistinguables rendraient toute requête ambiguë.
+        problemes = self.modifier(["colonnes", 1, "intitule"], "RÉGION")
+        self.assertTrue(
+            any("colonnes[1].intitule" in p for p in problemes), problemes
+        )
+        self.assertTrue(any("répète l'intitulé de" in p for p in problemes))
 
     def test_zone_invalide(self) -> None:
         problemes = self.modifier(["source", "zone"], "A1:H")

@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from . import config, ecran
+from . import config, ecran, validation
 from .dates import analyser_fichier, appliquer_fichier
 from .importation import FichierRefuse
 
@@ -40,6 +40,35 @@ class Correction(BaseModel):
     derniere_ligne: int
     premiere_colonne: int
     derniere_colonne: int
+
+
+class ZoneChoisie(BaseModel):
+    """Zone corrigée à l'écran E2, reprise par l'écran E3."""
+
+    entete_ligne: int
+    premiere_ligne: int
+    derniere_ligne: int
+    premiere_colonne: int
+    derniere_colonne: int
+
+
+class ChoixColonne(BaseModel):
+    """Choix de l'écran pour une colonne. Un champ absent reprend la proposition."""
+
+    lettre: str
+    intitule: str | None = None
+    type: str | None = None
+    role: str | None = None
+
+
+class ValidationColonnes(BaseModel):
+    """Demande de validation du tableau, telle que l'écran l'envoie."""
+
+    fichier: str
+    feuille: str
+    colonnes: list[ChoixColonne] | None = None
+    lignes_exclues: list[int] | None = None
+    zone: ZoneChoisie | None = None
 
 
 class ReponsesDates(BaseModel):
@@ -109,6 +138,49 @@ def zone(correction: Correction) -> dict:
             correction.fichier,
             correction.feuille,
             correction=correction.model_dump(),
+        )
+    except FichierRefuse as erreur:
+        return _reponse_refus(erreur)
+
+
+@app.get("/colonnes")
+def colonnes(
+    fichier: str,
+    feuille: str,
+    entete_ligne: int | None = None,
+    premiere_ligne: int | None = None,
+    derniere_ligne: int | None = None,
+    premiere_colonne: int | None = None,
+    derniere_colonne: int | None = None,
+) -> dict:
+    """Colonnes proposées pour la validation : type, rôle, confiance, alertes."""
+    try:
+        zone = validation.zone_demandee(
+            {
+                "entete_ligne": entete_ligne,
+                "premiere_ligne": premiere_ligne,
+                "derniere_ligne": derniere_ligne,
+                "premiere_colonne": premiere_colonne,
+                "derniere_colonne": derniere_colonne,
+            }
+        )
+        return validation.colonnes_fichier(fichier, feuille, zone=zone)
+    except FichierRefuse as erreur:
+        return _reponse_refus(erreur)
+
+
+@app.post("/colonnes")
+def colonnes_validees(choix: ValidationColonnes) -> dict:
+    """Contrat de dataset construit avec vos choix, ou la liste de ce qui bloque."""
+    try:
+        return validation.valider_fichier(
+            choix.fichier,
+            choix.feuille,
+            colonnes=[c.model_dump() for c in choix.colonnes or []],
+            lignes_exclues=choix.lignes_exclues,
+            zone=validation.zone_demandee(
+                choix.zone.model_dump() if choix.zone else None
+            ),
         )
     except FichierRefuse as erreur:
         return _reponse_refus(erreur)

@@ -186,3 +186,94 @@ button {
 .carte li {
   margin-bottom: 0.35rem;
 }
+
+/* Écran E3 : tableau des colonnes, badges et aperçu des valeurs */
+.tableau-colonnes {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.tableau-colonnes th,
+.tableau-colonnes td {
+  border: 1px solid #e2e5ea;
+  padding: 0.35rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.tableau-colonnes thead th {
+  background: #f2f4f7;
+  color: #5b6472;
+  font-weight: 500;
+}
+
+.tableau-colonnes select,
+.tableau-colonnes input[type="text"],
+.tableau-colonnes button {
+  width: auto;
+  margin: 0;
+  padding: 0.2rem 0.35rem;
+}
+
+.tableau-colonnes input[type="text"] {
+  width: 11rem;
+}
+
+.tableau-colonnes .ligne-choisie td,
+.tableau-colonnes .ligne-choisie th {
+  background: #eaf1f8;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.badge-ok {
+  background: #e5f3e8;
+  color: #245c37;
+}
+
+.badge-verif {
+  background: #fdf3dc;
+  color: #6b5116;
+}
+
+.badge-ambigu {
+  background: #fbe6e6;
+  color: #7a2f2f;
+}
+
+.valeur-fautive td {
+  background: #fdf0f0;
+}
+
+.valeur-raison {
+  color: #7a2f2f;
+  font-size: 0.85rem;
+}
+
+.question {
+  border-top: 1px solid #e2e5ea;
+  margin-top: 1rem;
+  padding-top: 1rem;
+}
+
+.boutons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+pre {
+  background: #f2f4f7;
+  border: 1px solid #e2e5ea;
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  font-size: 0.8rem;
+}

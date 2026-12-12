@@ -14,6 +14,9 @@ Règle tenue ici : **rien n'est inventé et rien n'est corrigé**.
   s'arrêter au premier : l'utilisateur voit tout ce qu'il doit corriger.
 - Aucune valeur de confiance n'est supposée. `confiance` est obligatoire : une
   colonne sans confiance n'est pas « fiable » par défaut, elle est incomplète.
+- Deux colonnes du fichier peuvent porter le même intitulé d'origine : c'est un
+  fait du fichier, pas une faute. L'unicité porte sur l'intitulé affiché, le seul
+  que l'utilisateur peut renommer (décision 38).
 - La sauvegarde valide d'abord, n'écrase jamais un contrat existant et écrit
   par fichier temporaire : un fichier à moitié écrit ne peut pas être pris
   pour un contrat valide.
@@ -151,27 +154,31 @@ def valider_contrat(contrat: Any) -> list[str]:
     if not isinstance(colonnes, list) or not colonnes:
         problemes.append("contrat.colonnes : au moins une colonne est attendue")
     else:
-        vus: dict[str, int] = {}
+        vus: dict[str, str] = {}
         for i, colonne in enumerate(colonnes):
             chemin = f"contrat.colonnes[{i}]"
             if not isinstance(colonne, dict):
                 problemes.append(f"{chemin} : un objet est attendu")
                 continue
             _cles(colonne, CLES_COLONNE, ("alertes",), chemin, problemes)
-            nom = colonne.get("nom")
-            if not _est_texte_rempli(nom):
+            if not _est_texte_rempli(colonne.get("nom")):
                 problemes.append(f"{chemin}.nom : intitulé d'origine attendu")
+            intitule = colonne.get("intitule")
+            if not _est_texte_rempli(intitule):
+                problemes.append(f"{chemin}.intitule : intitulé affiché attendu")
             else:
-                cle = normaliser(nom)
+                # L'unicité porte sur l'intitulé affiché : c'est le seul que
+                # l'utilisateur peut renommer, et le seul qui distingue deux
+                # colonnes dans une requête (décision 38).
+                cle = normaliser(intitule)
                 if cle in vus:
                     problemes.append(
-                        f"{chemin}.nom : « {nom} » répète la colonne {vus[cle]} "
-                        "(casse, accents et espaces ne distinguent pas deux colonnes)"
+                        f"{chemin}.intitule : « {intitule} » répète l'intitulé "
+                        f"de {vus[cle]} (casse, accents et espaces ne "
+                        "distinguent pas deux libellés)"
                     )
                 else:
-                    vus[cle] = i
-            if not _est_texte_rempli(colonne.get("intitule")):
-                problemes.append(f"{chemin}.intitule : intitulé affiché attendu")
+                    vus[cle] = chemin
             if colonne.get("type") not in TYPES:
                 problemes.append(
                     f"{chemin}.type : {colonne.get('type')!r} n'est pas un type connu "

@@ -2,7 +2,7 @@
 
 *Lu au début de chaque session, réécrit à la fin de chaque session. Voir `AGENT.md` §8. Toute valeur ci-dessous a été observée, pas supposée.*
 
-**Dernière mise à jour : 10 décembre 2026.** Dernier commit poussé : voir `git log -1 --oneline` (aucun hash n'est écrit ici : il deviendrait faux dès le commit suivant). État de la CI : voir la page Actions du dépôt.
+**Dernière mise à jour : 12 décembre 2026.** Dernier commit poussé : voir `git log -1 --oneline` (aucun hash n'est écrit ici : il deviendrait faux dès le commit suivant). État de la CI : voir la page Actions du dépôt.
 
 ---
 
@@ -32,15 +32,17 @@ Le projet est découpé en phases. **La phase 0 est close** et **la phase 1 est 
 | `scripts/mesurer_detection.py` | **T1.1.** Met côte à côte le détecteur, la vérité terrain et l'inventaire. Niveaux `=`, `≠`, `…`, `·`, codes 0/1/2. |
 | `scripts/prouver_formules.py` | **Preuve T1.5.** Fabrique un classeur avec une formule sans valeur calculée, le fait lire par le détecteur, affiche les alertes et contrôle cinq points de la décision 19. Code 0 = preuve tenue, 1 = régression. Le classeur temporaire est effacé. |
 | `backend/app/dates.py` | **T1.7.** Dates : lecture d'un numéro de série Excel avec le point de départ du classeur (1900 ou 1904), question jour/mois avec ses deux lectures, application des réponses. Rien n'est converti sans réponse et aucun fichier n'est modifié (décision 36). |
-| `backend/app/lecture.py` | Lecture commune d'une valeur : forme affichable (toutes les décimales), vide, accents, normalisation. Une seule version, partagée par la détection et le profilage (décision 31). |
+| `backend/app/validation.py` | **T1.8.** Écran E3 côté serveur : colonnes de la zone avec type, rôle, complétude, confiance et alertes ; aperçu borné des valeurs avec la raison de chaque faute ; lignes écartées nommées ; question des dates reprise de T1.7 ; contrat de dataset construit avec les choix de l'écran, ou refusé avec tous ses problèmes (décision 37). |
+| `backend/app/lecture.py` | Lecture commune d'une valeur : forme affichable (toutes les décimales), vide, accents, normalisation, valeur d'une cellule par ses coordonnées. Une seule version, partagée par la détection, le profilage, les dates et l'écran E3 (décision 31). |
 | `backend/app/profilage.py` | **T1.2.** Profil d'une colonne : type, complétude, cardinalité, valeur fréquente, valeurs fautives avec leur ligne. Interprète pour classer, ne convertit rien (décision 30). |
 | `backend/app/contrat.py` | **T1.3.** Contrat de dataset : schéma strict en français, un seul vocabulaire de confiance (`fiable`, `à vérifier`, `ambigu`, celui de la détection), validation qui liste tous les problèmes, sauvegarde JSON sans écrasement et relecture (décision 32). |
 | `backend/app/importation.py` | **T1.4.** Import d'un classeur et liste des feuilles (état, lignes, colonnes, zone) ; refus nommés `absent`, `verrou`, `format`, `taille`, `protege`, `corrompu`, `illisible`, limite de 50 Mo réglable (décision 33). |
 | `backend/app/ecran.py` | **T1.6.** Écran E2 côté serveur : classeurs du dossier surveillé (nom et taille, jamais un chemin), feuilles d'un classeur, état d'une feuille avec aperçu borné à 12 × 12, correction de zone en cinq nombres vérifiés en Python. Une zone corrigée porte `origine: vous` et aucun score (décision 35). |
-| `frontend/app/zone/page.tsx` | **T1.6.** Page E2 : choix du classeur et de la feuille, encadré de confiance, aperçu avec la zone surlignée, cinq champs de correction, alertes. Elle n'analyse rien : elle affiche ce que le serveur calcule. |
-| `tests/` | 171 tests `unittest`, dont 7 pour la comparaison de gabarits, 22 pour la détection T1.1 et T1.5, 24 pour le profilage T1.2, 2 pour la lecture commune, 24 pour le contrat T1.3, 17 pour l'import T1.4, 1 qui exécute l'outil de preuve des formules, 15 pour l'écran E2 et 19 pour les dates T1.7. |
+| `frontend/app/zone/page.tsx` | **T1.6.** Page E2 : choix du classeur et de la feuille, encadré de confiance, aperçu avec la zone surlignée, cinq champs de correction, alertes, lien vers E3. Elle n'analyse rien : elle affiche ce que le serveur calcule. |
+| `frontend/app/colonnes/page.tsx` | **T1.8.** Page E3 : tableau des colonnes (intitulé, type, rôle, complétude, badge de confiance, alertes), aperçu des valeurs avec les fautes en rouge, question des dates avec ses deux lectures, lignes écartées, bouton *Valider le tableau* et contrat affiché ou refusé. |
+| `tests/` | 197 tests `unittest`, dont 7 pour la comparaison de gabarits, 22 pour la détection T1.1 et T1.5, 24 pour le profilage T1.2, 2 pour la lecture commune, 25 pour le contrat T1.3, 17 pour l'import T1.4, 1 qui exécute l'outil de preuve des formules, 15 pour l'écran E2, 19 pour les dates T1.7 et 25 pour l'écran E3. |
 | `.github/workflows/tests.yml` | Suite complète à chaque push, `ubuntu-latest` + Python 3.13, `timeout-minutes: 10` (décision 23). |
-| `DECISIONS.md` | 34 arbitrages, chacun avec les options, la décision, les raisons, les conséquences. |
+| `DECISIONS.md` | 38 arbitrages, chacun avec les options, la décision, les raisons, les conséquences. |
 | `corpus/phase-0/kit-de-depart/` | 10 classeurs fictifs avec 5 pièges, stables byte pour byte (SHA-256 `d4684841…92b4cc`). |
 
 ## 3. Le corpus
@@ -147,6 +149,47 @@ Sur les 5 fichiers réels, lu à la main pendant la session :
 
 Ces nombres sont ceux de la zone qui porte des valeurs : ils donnent les mêmes bornes que la détection T1.1. Les deux feuilles vides de PANNES sont nommées, jamais retirées en silence.
 
+### 5 sexies. T1.6 — écran E2, choix de la feuille et correction de zone (10/12/2026)
+
+`backend/app/ecran.py` sert l'écran E2 : classeurs du dossier surveillé (nom et taille, jamais un chemin), feuilles d'un classeur, état d'une feuille avec un aperçu borné à 12 × 12, et correction de zone en cinq nombres validés en Python. Quatre routes dans `main.py` (`GET /fichiers`, `/feuilles`, `/feuille`, `POST /zone`), page `frontend/app/zone/page.tsx`, 15 tests dans `tests/test_ecran.py`.
+
+Vérifié dans le navigateur, sur `PANNES.xlsx` : feuille `Pannes` → zone `A1:H57`, fiable (0,94), 56 lignes. Correction `1/2/40/1/4` → `A1:D40`, « zone définie par vous », 39 lignes, alerte « en-tête fixé par vous ». Correction avec la dernière ligne `99` → refus « la dernière ligne (99) dépasse la dernière ligne de valeurs (57) ».
+
+Limite de cette vérification : l'onglet d'aperçu reste en `visibilityState: "hidden"`, donc les clics souris réels n'arrivent pas. Le lien de la page d'accueil vers `/zone` a été vérifié par un clic JS, avec chargement constaté, pas par un clic souris.
+
+### 5 septies. T1.7 — dates et numéros de série (10/12/2026)
+
+`backend/app/dates.py` lit un nombre comme un numéro de série seulement si la colonne porte déjà une date, et avec le point de départ du classeur (1900 ou 1904, décision 20 et §36). Une date écrite ambiguë (`03/04/2026`) pose une question avec ses deux lectures. Sans réponse, la valeur reste avec sa raison. Aucun fichier n'est modifié. Deux routes : `GET /dates` donne les faits et les questions, `POST /dates` applique les réponses.
+
+Mesures sur le kit :
+
+| Classeur | Feuille | Lignes | Vraies dates | Dates écrites | Séries | Ambiguës | Converties |
+|---|---|---|---|---|---|---|---|
+| `03-dates-en-texte` | Factures | 24 | 4 | 17 | 3 | 0 | 20 avec `jj/mm` |
+| `04-dates-ambigues` | Relevés | 18 | 0 | 18 | 0 | 15 | 18 avec `mm/jj` |
+
+Les trois séries de `03` donnent 12/03/2026, 15/03/2026 et 20/03/2026, comme l'attend le manifeste du kit. Sur `03` sans réponse : 17 conversions, 3 valeurs restantes (les séries). Sur le fichier réel `PANNES.xlsx`, colonne `A` : 56 vraies dates, aucune question, aucune conversion.
+
+Limites : le point de départ 1904 est testé par `lire_serie` seulement, sans vrai classeur Mac.
+
+### 5 octies. T1.8 — écran E3, validation des colonnes (12/12/2026)
+
+`backend/app/validation.py` sert l'écran E3 : une ligne par colonne de la zone avec intitulé, type et rôle **proposés**, complétude, confiance et alertes ; un aperçu de vingt valeurs avec la raison de chaque faute ; les lignes écartées nommées ; la question des dates de T1.7 avec ses deux lectures ; le contrat de dataset construit avec les choix de l'écran, ou la liste de tout ce qui bloque. Deux routes (`GET /colonnes`, `POST /colonnes`), page `frontend/app/colonnes/page.tsx`, 23 tests dans `tests/test_validation.py` (décision 37).
+
+Mesure sur les **cinq classeurs réels** : cinq tableaux lus, chacun validé sans changement.
+
+| Classeur | Zone | Lignes | Colonnes | Alertes de colonne |
+|---|---|---|---|---|
+| PANNES | A1:H57 | 56 | 8 | `D COUT PIECES` : 38 valeurs manquantes (32 %) |
+| VentesAgence | A1:F48 | 47 | 6 | aucune |
+| SALARIES POUR TCD- | A1:J29 | 28 | 10 | aucune |
+| MASSE SALARIALE | A2:F17 | 15 | 6 | `A Nom` : 1 libellé en double après normalisation |
+| MENAGER POUR TCD- | A1:F15 | 14 | 6 | aucune |
+
+Sur le kit, la question s'affiche à l'écran : `04-dates-ambigues.xlsx`, feuille `Relevés`, colonne `A` → 18 dates écrites, 15 ambiguës, deux boutons ; la réponse `mm/jj` donne 18 conversions (`03/04/2026` → `04/03/2026`). Sur `PANNES.xlsx`, *Valider le tableau* affiche le contrat (`A1:H57`, 8 colonnes, 0 ligne exclue).
+
+Limites : la réponse aux dates et le contrat ne sont pas enregistrés (T1.11), changer un type ne recalcule pas le profil (T1.9), les lignes écartées ne sont pas réglables (T1.12). Un classeur à deux en-têtes identiques se valide après un renommage (décision 38). La page n'a pas de test : `next build` et une lecture à l'écran, avec des clics actionnés par script (l'onglet reste en arrière-plan).
+
 ## 6. Les décisions, en bref
 
 Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le travail quotidien :
@@ -172,6 +215,11 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 - §29 : le détecteur T1.1 vit dans `backend/app/detection.py`, séparé de l'inventaire ; deux lectures indépendantes se contrôlent ; la mesure sort en code 2 tant que les gabarits réels manquent.
 - §30 : le profil T1.2 interprète pour classer mais ne convertit rien ; il nomme les absences écrites à part ; `12 k€` reste non numérique ; un décimal s'affiche avec toutes ses décimales.
 - §33 : l'import T1.4 refuse par un code nommé (`absent`, `verrou`, `format`, `taille`, `protege`, `corrompu`, `illisible`) ; limite de 50 Mo réglable par `DASHBOARD_TAILLE_MAX_MO` ; protégé et corrompu distingués par les octets OLE2 ; aucune analyse avant le choix de la feuille.
+- §34 : le détecteur T1.5 nomme les colonnes vides et les colonnes remplies sans intitulé, en lettres Excel, et n'en retire aucune ; une ligne de formules sans valeur n'est pas « vide ».
+- §35 : l'écran E2 lit le dossier surveillé (`DASHBOARD_FICHIERS_DIR`) ; la zone se corrige en cinq nombres validés en Python ; une zone corrigée porte `origine: vous` et aucun score.
+- §36 : les dates T1.7 lisent le numéro de série avec le point de départ du classeur ; une date ambiguë pose une question avec ses deux lectures ; rien n'est converti sans réponse et aucun fichier n'est modifié ; une réponse inconnue est refusée (code `reponse`).
+- §37 : l'écran E3 (T1.8) profile côté serveur, propose type et rôle, calcule la confiance sur des faits, nomme une colonne sans intitulé par sa lettre, pose la question des dates, et construit le contrat de dataset ; un refus de contrat répond 200 avec `valide: false` et tous ses problèmes ; aucun fichier n'est écrit.
+- §38 : l'unicité d'une colonne porte sur l'**intitulé affiché** (casse, accents et espaces ignorés), pas sur l'en-tête du fichier ; deux en-têtes identiques sont un fait, et renommer une colonne débloque la validation. Une seule règle, dans le contrat.
 - `AGENT.md` §8 : `RESUME.md` ne cite **aucun hash de commit fixe** ; on écrit `git log -1 --oneline`, et « voir la page Actions » pour la CI. Seul le journal des sessions cite des hashes, car ils racontent un événement passé.
 
 ## 7. Historique des sessions
@@ -198,8 +246,12 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 | 10/12/2026 | Relecture de cette correction : commentaires et docstring raccourcis, `detecter_feuille` compare à `FIABLE` au lieu du texte `"fiable"`, les deux tests de refus de confiance fusionnés en un seul (`sûre`, `haute`, `moyenne`, `basse`), le test du vocabulaire unique construit un seul contrat à trois colonnes. Comportement vérifié inchangé : 24 tests pour T1.3, 110 au total. Commit `6d3dd68`, CI verte. |
 | 10/12/2026 | **T1.4** : `backend/app/importation.py` (`lister_feuilles`, `FichierRefuse` avec ses 7 codes), `tests/test_importation.py` (17 tests), `DASHBOARD_TAILLE_MAX_MO` dans `config.py`, `DECISIONS.md` §33. Mesure réelle : les 5 classeurs lus, 9 feuilles listées, 2 feuilles vides nommées. Suite : 127 tests OK. |
 | 10/12/2026 | **T1.5** : `analyser_colonnes` dans `backend/app/detection.py` (colonnes vides, colonnes remplies sans intitulé, en lettres Excel), `DECISIONS.md` §34, 5 tests de plus dans `tests/test_detection.py`. Kit : alerte `A, G` sur le fichier `01` ; mesure inchangée (0 écart). Suite : 132 tests OK. |
-| 10/12/2026 | **T1.7** : `backend/app/dates.py` (numéros de série lus avec le `epoch` du classeur, question jour/mois avec les deux lectures, application des réponses), routes `GET /dates` et `POST /dates`, `profilage.date_ecrite` reçoit `ordre`, `ecran.lire_fichier` rend la grille et le point de départ des dates, `DECISIONS.md` §36, 19 tests dans `test_dates.py`. Mesure kit : `03` convertit 20 valeurs dont les 3 séries attendues ; `04` pose 15 questions et convertit 18 valeurs en `mm/jj`. Suite : 169 tests OK. |
 | 10/12/2026 | **T1.6** : écran E2. `backend/app/ecran.py` (liste des classeurs sans chemin, feuilles, état d'une feuille avec aperçu borné, correction de zone), 4 routes dans `main.py` (`GET /fichiers`, `/feuilles`, `/feuille`, `POST /zone`), `frontend/app/zone/page.tsx`, `tests/test_ecran.py` (15 tests), `DECISIONS.md` §35. `detecter_feuille` accepte `plage` et `entete_ligne`, et `lire_feuille` sert la même lecture que `detecter_classeur`. Suite : 151 tests OK, `next build` OK. Aucune dépendance ajoutée. |
+| 10/12/2026 | **T1.7** : `backend/app/dates.py` (numéros de série lus avec le point de départ du classeur, question jour/mois avec les deux lectures, application des réponses), routes `GET /dates` et `POST /dates`, `profilage.date_ecrite` reçoit `ordre`, `ecran.lire_fichier` rend la grille et le point de départ des dates, `DECISIONS.md` §36, 17 tests dans `test_dates.py`. Mesure kit : `03` convertit 20 valeurs dont les 3 séries attendues ; `04` pose 15 questions et convertit 18 valeurs en `mm/jj`. Suite : 169 tests OK. |
+| 10/12/2026 | Relecture de T1.7 : une date écrite sans ambiguïté porte la règle « date écrite, sans ambiguïté » (elle disait « (None) » sans réponse), une réponse inconnue est refusée par le code `reponse` au lieu de passer pour « pas répondu », la borne haute de `lire_serie` disparaît (elle était fausse en 1904). `tests/test_dates.py` : 19 tests. Suite : 171 tests OK, `scripts/etat_phase0.py` code 0, kit 0 ligne modifiée. Commit `daf9073`, CI verte (run 48553881834). |
+| 12/12/2026 | **T1.8** : écran E3. `backend/app/validation.py` (colonnes proposées, aperçu avec la raison de chaque faute, lignes écartées, question des dates, contrat), routes `GET /colonnes` et `POST /colonnes`, `frontend/app/colonnes/page.tsx`, lien E2 → E3, `tests/test_validation.py` (23 tests), `DECISIONS.md` §37 ; `profilage.profiler_colonne` reçoit `limite`, `dates.analyser_colonne` reçoit `numeros`. Mesure réelle : les 5 classeurs validés sans changement ; kit `04` → 18 conversions en `mm/jj`. Suite : 194 tests OK, `next build` OK, `etat_phase0.py` code 0. |
+| 12/12/2026 | **Relecture de T1.8 et de la règle d'unicité** : `lecture.valeur` remplace les deux copies de l'accès à une cellule (`validation._case`, `dates._valeur`), et `test_lecture.py` garde les quatre modules ; `profilage` borne aussi les absences écrites par `limite`, donc l'aperçu E3 donne la raison de chaque valeur ; `_choix` construit chaque colonne une seule fois ; le champ `alertes` inutilisé quitte la réponse E3 et l'en-tête s'affiche ; `aria-label` sur les champs. Suite : 197 tests OK, `next build` OK. |
+| 12/12/2026 | **Correction de T1.8** (demandée par vous) : le contrat refusait deux `nom` identiques, donc renommer une colonne ne débloquait pas un fichier à deux en-têtes identiques. `contrat.valider_contrat` fait porter l'unicité sur `intitule` et laisse `nom` libre ; la règle de doublon de l'écran E3 est retirée pour n'en garder qu'une. `DECISIONS.md` §38, amendement de §32 et §37. Tests : `test_meme_nom_d_origine_accepte`, `test_intitule_en_double`, `test_renommer_debloque_deux_en_tetes_identiques`. Suite : 196 tests OK. Les 15 classeurs du corpus n'ont aucune collision d'en-tête : la preuve est un classeur fabriqué. |
 | 10/12/2026 | **T1.5, formules sans valeur** : `detecter_classeur` relit le classeur sans `data_only`, `_formules` donne leurs positions ; une ligne qui n'en contient qu'une n'est plus « vide », elle est comptée et nommée (`lignes_formule`), et une colonne de formules n'est pas dite vide (décision 19, §34). 3 tests de plus. Suite : 135 tests OK. Aucun classeur du corpus n'a de formule sans valeur : seule la preuve par tests existe. |
 
 ## 8. Prochaine action
@@ -207,20 +259,33 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 1. **Remplir les quatre gabarits réels encore vides** (MASSE SALARIALE, MENAGER, PANNES, SALARIES), à la main et classeur ouvert : sans eux, `scripts/mesurer_detection.py` reste en code 2 et T1.1 ne peut pas être déclarée bonne.
 2. **Augmenter le corpus réel vers 15 classeurs** (décision 16) avant de conclure sur la détection.
 3. **T1.3 et T1.4 sont faites** : contrat de dataset (décision 32), import et liste des feuilles avec refus nommés (décision 33).
-4. **T1.5, T1.6 et T1.7 sont faites** : lignes vides et colonnes (décision 34), écran E2 et correction de zone (décision 35), dates et numéros de série (décision 36). Reste **T1.8** : l'écran de validation des colonnes (E3), qui affichera la question jour/mois.
+4. **T1.5 à T1.8 sont faites** : lignes vides et colonnes (décision 34), écran E2 et correction de zone (décision 35), dates et numéros de série (décision 36), écran E3 de validation des colonnes (décision 37). La suite de la phase 1 : **T1.9** (recalcul du profil au changement de type), **T1.10** (règles bloquantes et messages), **T1.11** (persistance et versionnement du contrat), **T1.12** (exclusion de lignes par vous), puis **T1.13** (test de bout en bout sur tout le corpus).
 5. Après chaque étape : `.venv/Scripts/python scripts/etat_phase0.py; echo "CODE=$?"` doit rester à **0**, et la suite de tests doit passer.
 
-## 9. Ce qui est modifié et non commité (au 10/12/2026)
+## 9. Ce qui est modifié et non commité (au 12/12/2026)
 
 ```
+ M AGENT.md                        (nombre de tests)
+ M backend/app/contrat.py          (décision 38 : unicité sur l'intitulé)
+ M backend/app/dates.py            (T1.8 : numéros de ligne des exemples)
+ M backend/app/lecture.py          (valeur d'une cellule, une seule version)
+ M backend/app/main.py             (T1.8 : routes GET et POST /colonnes)
+ M backend/app/profilage.py        (T1.8 : limite des exemples de fautes)
+ M DECISIONS.md                    (décisions 37 et 38)
+ M frontend/app/globals.css        (T1.8 : tableau des colonnes, badges)
+ M frontend/app/zone/page.tsx      (T1.8 : lien vers E3 avec la zone)
+ M RESUME.md
+ M tests/test_contrat.py           (décision 38 : deux tests)
+ M tests/test_lecture.py           (quatre modules, lecture.valeur)
  M tests/verite-terrain/01-titre-et-commentaire.json   (rempli par l'utilisateur)
  M tests/verite-terrain/05-nombres-en-texte.json      (rempli par l'utilisateur)
  M tests/verite-terrain/06-sous-totaux-au-milieu.json (rempli par l'utilisateur)
+?? backend/app/validation.py
+?? frontend/app/colonnes/page.tsx
+?? tests/test_validation.py
 ```
 
-T1.1 à T1.6 sont commités et poussés ; la CI est verte. T1.7 ne l'est pas encore : `backend/app/dates.py`, `tests/test_dates.py`, `backend/app/ecran.py`, `backend/app/main.py`, `backend/app/detection.py`, `backend/app/profilage.py`, `tests/test_profilage.py`, `DECISIONS.md`, `RESUME.md` et `AGENT.md` attendent une demande de commit.
-
-Fichiers de T1.5 non commités : `backend/app/detection.py` (`analyser_colonnes`, clé `colonnes`), `tests/test_detection.py` (5 tests), `DECISIONS.md` (§34), `RESUME.md`, `AGENT.md`.
+T1.1 à T1.7 sont commités et poussés ; **T1.8 est écrit et vérifié, pas encore commité**. Voir `git log -1 --oneline` et la page Actions du dépôt.
 
 Ces trois fichiers appartiennent à l'utilisateur : ne pas les committer sans demande explicite (`AGENT.md` §3).
 

@@ -1,0 +1,632 @@
+"use client";
+
+/** Écran E3 — validation des colonnes (tâche T1.8).
+ *
+ * L'écran n'analyse rien lui-même : il demande au serveur local les colonnes
+ * proposées, affiche ce qu'il reçoit, et renvoie ses choix. Le type, le rôle,
+ * la confiance et les alertes viennent du serveur ; chaque valeur fautive est
+ * affichée telle quelle avec sa raison.
+ *
+ * La question des dates (tâche T1.7) se pose ici, une colonne à la fois : la
+ * réponse est appliquée par `POST /dates`, et rien n'est enregistré tant que le
+ * contrat de dataset n'est pas sauvegardé (tâche T1.11).
+ */
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+
+const API_URL =
+  process.env.NEXT_PUBLIC_DASHBOARD_API_URL ?? "http://127.0.0.1:8000";
+
+const TYPES = ["entier", "décimal", "date", "texte", "booléen", "mixte"];
+const ROLES = ["date", "dimension", "mesure", "ignorée"];
+const CHAMPS_ZONE = [
+  "entete_ligne",
+  "premiere_ligne",
+  "derniere_ligne",
+  "premiere_colonne",
+  "derniere_colonne",
+] as const;
+
+type Valeur = { ligne: number; valeur: string; raison: string | null };
+type Exemple = {
+  ligne: number;
+  valeur: string;
+  "jj/mm"?: string | null;
+  "mm/jj"?: string | null;
+  date?: string;
+};
+type Question = {
+  type: string;
+  question: string;
+  nb: number;
+  exemples: Exemple[];
+};
+type Dates = {
+  dates_reelles: number;
+  dates_texte: number;
+  ambigues: number;
+  series: number;
+  non_lues: number;
+  questions: Question[];
+};
+type Colonne = {
+  lettre: string;
+  intitule: string;
+  nom: string;
+  type: string;
+  role: string;
+  confiance: string;
+  completude: number | null;
+  remplies: number;
+  nb_lignes: number;
+  fautives_total: number;
+  alertes: string[];
+  dates: Dates | null;
+  valeurs: Valeur[];
+  valeurs_totales: number;
+};
+type Table = {
+  fichier: string;
+  feuille: string;
+  zone: string;
+  origine: "détection" | "vous";
+  entete_ligne: number | null;
+  premiere_ligne: number;
+  derniere_ligne: number;
+  nb_lignes: number;
+  colonnes: Colonne[];
+  lignes_exclues: { ligne: number; raison: string }[];
+};
+type Choix = { intitule: string; type: string; role: string };
+type Validation = {
+  valide: boolean;
+  contrat: Record<string, unknown> | null;
+  problemes: string[];
+};
+type Application = {
+  colonne: string;
+  nb_converties: number;
+  conversions: { ligne: number; avant: string; apres: string; regle: string }[];
+  restantes: { ligne: number; valeur: string; raison: string }[];
+};
+
+/** Appel au serveur local ; un refus remonte sa phrase telle quelle. */
+async function appeler<T>(chemin: string, init?: RequestInit): Promise<T> {
+  const reponse = await fetch(`${API_URL}${chemin}`, {
+    cache: "no-store",
+    ...init,
+  });
+  const corps: unknown = await reponse.json().catch(() => null);
+  if (!reponse.ok) {
+    const message = (corps as { message?: string } | null)?.message;
+    throw new Error(message ?? `le serveur a répondu ${reponse.status}`);
+  }
+  return corps as T;
+}
+
+function messageDe(probleme: unknown): string {
+  return probleme instanceof Error ? probleme.message : String(probleme);
+}
+
+function classeConfiance(confiance: string): string {
+  if (confiance === "fiable") {
+    return "badge badge-ok";
+  }
+  return confiance === "ambigu" ? "badge badge-ambigu" : "badge badge-verif";
+}
+
+function Contenu() {
+  const parametres = useSearchParams();
+  const requete = parametres.toString();
+  const fichier = parametres.get("fichier") ?? "";
+  const feuille = parametres.get("feuille") ?? "";
+
+  const [table, setTable] = useState<Table | null>(null);
+  const [choix, setChoix] = useState<Record<string, Choix>>({});
+  const [selection, setSelection] = useState("");
+  const [erreur, setErreur] = useState("");
+  const [chargement, setChargement] = useState("");
+  const [validation, setValidation] = useState<Validation | null>(null);
+  const [application, setApplication] = useState<Application | null>(null);
+
+  useEffect(() => {
+    if (!fichier || !feuille) {
+      setErreur("aucun classeur ou aucune feuille : revenez à l'écran E2");
+      return;
+    }
+    setChargement("lecture des colonnes");
+    appeler<Table>(`/colonnes?${requete}`)
+      .then((reponse) => {
+        setTable(reponse);
+        setChoix(
+          Object.fromEntries(
+            reponse.colonnes.map((colonne) => [
+              colonne.lettre,
+              {
+                intitule: colonne.intitule || colonne.nom,
+                type: colonne.type,
+                role: colonne.role,
+              },
+            ]),
+          ),
+        );
+        setSelection(reponse.colonnes[0]?.lettre ?? "");
+        setValidation(null);
+        setApplication(null);
+      })
+      .catch((probleme: unknown) => setErreur(messageDe(probleme)))
+      .finally(() => setChargement(""));
+  }, [requete, fichier, feuille]);
+
+  const colonne = table?.colonnes.find((c) => c.lettre === selection) ?? null;
+
+  function modifier(lettre: string, champ: keyof Choix, valeur: string) {
+    setChoix((actuel) => ({
+      ...actuel,
+      [lettre]: { ...actuel[lettre], [champ]: valeur },
+    }));
+    setValidation(null);
+  }
+
+  function zoneDemandee(): Record<string, number> | null {
+    const zone: Record<string, number> = {};
+    for (const champ of CHAMPS_ZONE) {
+      const valeur = parametres.get(champ);
+      if (valeur === null) {
+        return null;
+      }
+      zone[champ] = Number(valeur);
+    }
+    return zone;
+  }
+
+  async function valider() {
+    if (!table) {
+      return;
+    }
+    setErreur("");
+    setChargement("vérification du tableau");
+    try {
+      const reponse = await appeler<Validation>("/colonnes", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          fichier,
+          feuille,
+          colonnes: table.colonnes.map((c) => ({
+            lettre: c.lettre,
+            ...choix[c.lettre],
+          })),
+          lignes_exclues: table.lignes_exclues.map((l) => l.ligne),
+          zone: zoneDemandee(),
+        }),
+      });
+      setValidation(reponse);
+    } catch (probleme) {
+      setErreur(messageDe(probleme));
+    } finally {
+      setChargement("");
+    }
+  }
+
+  async function repondre(
+    lettre: string,
+    reponse: { jour_mois?: string; series?: boolean },
+  ) {
+    setErreur("");
+    setChargement("application de votre réponse");
+    try {
+      setApplication(
+        await appeler<Application>("/dates", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            fichier,
+            feuille,
+            colonne: lettre,
+            jour_mois: reponse.jour_mois ?? null,
+            series: reponse.series ?? null,
+          }),
+        }),
+      );
+    } catch (probleme) {
+      setErreur(messageDe(probleme));
+    } finally {
+      setChargement("");
+    }
+  }
+
+  const avecAlertes = table
+    ? table.colonnes.filter((c) => c.alertes.length > 0).length
+    : 0;
+
+  return (
+    <main>
+      <p className="etape">Phase 1 — écran E3</p>
+      <h1>Validation des colonnes</h1>
+
+      <section className="carte">
+        <p>
+          Voici ce que l&apos;application a lu dans chaque colonne : intitulé,
+          type, rôle, complétude, confiance et alertes. Le type et le rôle sont
+          des propositions. Vous pouvez les changer, puis valider le tableau.
+          Rien n&apos;est inventé : chaque valeur affichée vient du fichier.
+        </p>
+        <p>
+          <Link href="/zone">Revenir à l&apos;écran E2</Link>
+        </p>
+      </section>
+
+      {erreur && (
+        <section className="carte carte-alerte">
+          <h2>Ce n&apos;est pas passé</h2>
+          <p className="raison">{erreur}</p>
+        </section>
+      )}
+
+      {chargement && <p className="adresse">{chargement}…</p>}
+
+      {table && (
+        <>
+          <section className={`carte ${table.origine === "vous" ? "carte-ok" : ""}`}>
+            <h2>Tableau lu</h2>
+            <dl>
+              <dt>Classeur</dt>
+              <dd>{table.fichier}</dd>
+              <dt>Feuille</dt>
+              <dd>{table.feuille}</dd>
+              <dt>Zone</dt>
+              <dd>
+                {table.zone} —{" "}
+                {table.origine === "vous" ? "définie par vous" : "détectée"}
+              </dd>
+              <dt>En-tête</dt>
+              <dd>
+                {table.entete_ligne === null
+                  ? "aucun reconnu"
+                  : `ligne ${table.entete_ligne}`}
+              </dd>
+              <dt>Lignes de données</dt>
+              <dd>
+                {table.nb_lignes} (lignes {table.premiere_ligne} à{" "}
+                {table.derniere_ligne})
+              </dd>
+            </dl>
+          </section>
+
+          <section className="carte">
+            <h2>Colonnes</h2>
+            <div className="apercu">
+              <table className="tableau-colonnes">
+                <thead>
+                  <tr>
+                    <th>Lettre</th>
+                    <th>Intitulé</th>
+                    <th>Type</th>
+                    <th>Rôle</th>
+                    <th>Complétude</th>
+                    <th>Confiance</th>
+                    <th>Alertes</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {table.colonnes.map((c) => (
+                    <tr
+                      key={c.lettre}
+                      className={c.lettre === selection ? "ligne-choisie" : ""}
+                    >
+                      <th>{c.lettre}</th>
+                      <td>
+                        <input
+                          type="text"
+                          aria-label={`Intitulé de la colonne ${c.lettre}`}
+                          value={choix[c.lettre]?.intitule ?? c.nom}
+                          onChange={(e) =>
+                            modifier(c.lettre, "intitule", e.target.value)
+                          }
+                        />
+                      </td>
+                      <td>
+                        <select
+                          aria-label={`Type de la colonne ${c.lettre}`}
+                          value={choix[c.lettre]?.type ?? c.type}
+                          onChange={(e) =>
+                            modifier(c.lettre, "type", e.target.value)
+                          }
+                        >
+                          {TYPES.map((type) => (
+                            <option key={type} value={type}>
+                              {type}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td>
+                        <select
+                          aria-label={`Rôle de la colonne ${c.lettre}`}
+                          value={choix[c.lettre]?.role ?? c.role}
+                          onChange={(e) =>
+                            modifier(c.lettre, "role", e.target.value)
+                          }
+                        >
+                          {ROLES.map((role) => (
+                            <option key={role} value={role}>
+                              {role}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td>
+                        {c.completude === null
+                          ? "—"
+                          : `${Math.round(c.completude * 100)} % (${c.remplies}/${c.nb_lignes})`}
+                      </td>
+                      <td>
+                        <span className={classeConfiance(c.confiance)}>
+                          {c.confiance}
+                        </span>
+                      </td>
+                      <td>
+                        {c.alertes.length === 0
+                          ? "aucune"
+                          : `${c.alertes.length}`}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelection(c.lettre);
+                            setApplication(null);
+                          }}
+                        >
+                          Valeurs
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className={avecAlertes > 0 ? "raison" : "adresse"}>
+              {avecAlertes > 0
+                ? `${avecAlertes} colonne(s) portent une alerte. Elles ne bloquent pas la validation : lisez-les, puis validez.`
+                : "Aucune alerte sur ces colonnes : la validation peut se faire directement."}
+            </p>
+            <p className="adresse">
+              Le profil affiché décrit le fichier. Changer un type ne le
+              recalcule pas encore : c&apos;est la tâche T1.9.
+            </p>
+          </section>
+
+          {colonne && (
+            <section className="carte">
+              <h2>
+                Colonne {colonne.lettre} —{" "}
+                {choix[colonne.lettre]?.intitule || colonne.nom}
+              </h2>
+              <p className="adresse">
+                {colonne.valeurs_totales} valeur(s) au total,{" "}
+                {colonne.valeurs.length} affichée(s). Les valeurs fautives
+                gardent leur texte d&apos;origine et leur raison.
+              </p>
+              <div className="apercu">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Ligne</th>
+                      <th>Valeur</th>
+                      <th>Remarque</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {colonne.valeurs.map((valeur) => (
+                      <tr
+                        key={valeur.ligne}
+                        className={valeur.raison ? "valeur-fautive" : ""}
+                      >
+                        <th>{valeur.ligne}</th>
+                        <td>{valeur.valeur}</td>
+                        <td className="valeur-raison">{valeur.raison ?? ""}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {colonne.alertes.length > 0 && (
+                <ul>
+                  {colonne.alertes.map((alerte) => (
+                    <li key={alerte}>{alerte}</li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {colonne && colonne.dates && (
+            <section className="carte">
+              <h2>Dates de la colonne {colonne.lettre}</h2>
+              <p>
+                {colonne.dates.dates_reelles} date(s) Excel,{" "}
+                {colonne.dates.dates_texte} date(s) écrite(s),{" "}
+                {colonne.dates.series} numéro(s) de série,{" "}
+                {colonne.dates.ambigues} ambiguë(s),{" "}
+                {colonne.dates.non_lues} non lue(s).
+              </p>
+              {colonne.dates.questions.length === 0 && (
+                <p className="adresse">
+                  Aucune question : cette colonne ne présente pas
+                  d&apos;ambiguïté.
+                </p>
+              )}
+              {colonne.dates.questions.map((question) => (
+                <div key={question.type} className="question">
+                  <p>
+                    {question.question}{" "}
+                    <span className="adresse">
+                      ({question.nb} valeur(s) concernée(s))
+                    </span>
+                  </p>
+                  <ul>
+                    {question.exemples.map((exemple) => (
+                      <li key={exemple.ligne}>
+                        ligne {exemple.ligne} «&nbsp;{exemple.valeur}&nbsp;»
+                        {question.type === "jour_mois"
+                          ? ` — jour puis mois : ${exemple["jj/mm"] ?? "illisible"} ; mois puis jour : ${exemple["mm/jj"] ?? "illisible"}`
+                          : ` — ${exemple.date ?? "illisible"}`}
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="boutons">
+                    {question.type === "jour_mois" ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void repondre(colonne.lettre, { jour_mois: "jj/mm" })
+                          }
+                        >
+                          Jour puis mois (jj/mm)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void repondre(colonne.lettre, { jour_mois: "mm/jj" })
+                          }
+                        >
+                          Mois puis jour (mm/jj)
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void repondre(colonne.lettre, { series: true })
+                          }
+                        >
+                          Oui, des dates Excel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void repondre(colonne.lettre, { series: false })
+                          }
+                        >
+                          Non, des nombres
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+              {application && application.colonne === colonne.lettre && (
+                <div>
+                  <p>
+                    {application.nb_converties} conversion(s) appliquée(s) ;{" "}
+                    {application.restantes.length} valeur(s) laissée(s) telle(s)
+                    quelle(s).
+                  </p>
+                  {application.conversions.length > 0 && (
+                    <ul>
+                      {application.conversions.slice(0, 5).map((c) => (
+                        <li key={c.ligne}>
+                          ligne {c.ligne} : «&nbsp;{c.avant}&nbsp;» → {c.apres}{" "}
+                          ({c.regle})
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {application.restantes.length > 0 && (
+                    <ul>
+                      {application.restantes.slice(0, 5).map((r) => (
+                        <li className="raison" key={r.ligne}>
+                          ligne {r.ligne} «&nbsp;{r.valeur}&nbsp;» : {r.raison}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="adresse">
+                    Cette réponse n&apos;est pas encore enregistrée : le contrat
+                    de dataset la gardera avec la tâche T1.11.
+                  </p>
+                </div>
+              )}
+            </section>
+          )}
+
+          <section className="carte">
+            <h2>Lignes écartées</h2>
+            {table.lignes_exclues.length === 0 ? (
+              <p>Aucune ligne écartée par la détection.</p>
+            ) : (
+              <ul>
+                {table.lignes_exclues.map((ligne) => (
+                  <li key={ligne.ligne}>
+                    ligne {ligne.ligne} — {ligne.raison}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="adresse">
+              Cette liste est celle de la détection. Choisir vous-même les
+              lignes à exclure viendra avec la tâche T1.12.
+            </p>
+          </section>
+
+          <section className="carte">
+            <h2>Valider le tableau</h2>
+            <p>
+              Valider construit le contrat de dataset avec les intitulés, types
+              et rôles ci-dessus. Un conflit bloque la validation et dit quoi
+              corriger.
+            </p>
+            <button type="button" onClick={() => void valider()}>
+              Valider le tableau
+            </button>
+          </section>
+
+          {validation &&
+            (validation.valide ? (
+              <section className="carte carte-ok">
+                <h2>Contrat prêt</h2>
+                <p>
+                  Le contrat de dataset est valide. Il n&apos;est pas encore
+                  enregistré : c&apos;est la tâche T1.11.
+                </p>
+                <pre>{JSON.stringify(validation.contrat, null, 2)}</pre>
+              </section>
+            ) : (
+              <section className="carte carte-alerte">
+                <h2>Validation bloquée</h2>
+                <p className="raison">
+                  Corrigez ces points, puis validez de nouveau :
+                </p>
+                <ul>
+                  {validation.problemes.map((probleme) => (
+                    <li key={probleme}>{probleme}</li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+        </>
+      )}
+    </main>
+  );
+}
+
+export default function PageColonnes() {
+  return (
+    <Suspense
+      fallback={
+        <main>
+          <p className="adresse">chargement…</p>
+        </main>
+      }
+    >
+      <Contenu />
+    </Suspense>
+  );
+}

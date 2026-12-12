@@ -269,14 +269,22 @@ def profiler_colonne(
     valeurs: Sequence[Any],
     intitule: str = "",
     premiere_ligne: int = 1,
+    numeros: Sequence[int] | None = None,
+    limite: int = LIMITE_EXEMPLES,
 ) -> dict:
     """Profil d'une colonne. `valeurs` arrive dans l'ordre des lignes de données.
 
     `premiere_ligne` est le numéro de ligne de `valeurs[0]` dans la feuille :
     il sert à désigner une valeur fautive par son vrai numéro de ligne.
+    `numeros` sert quand les lignes ne se suivent pas (une ligne vide écartée
+    au milieu) : chaque valeur garde alors son vrai numéro de ligne.
+    `limite` borne les exemples rendus, fautes et absences écrites ; l'écran E3
+    demande tout, pour donner la raison de chaque valeur qu'il affiche.
     """
     valeurs = list(valeurs)
-    numerotees = list(enumerate(valeurs, start=premiere_ligne))
+    if numeros is None:
+        numeros = range(premiere_ligne, premiere_ligne + len(valeurs))
+    numerotees = list(zip(numeros, valeurs))
     remplies = [(n, v) for n, v in numerotees if not est_vide(v)]
     nb_vides = len(valeurs) - len(remplies)
     completude = len(remplies) / len(valeurs) if valeurs else None
@@ -370,10 +378,10 @@ def profiler_colonne(
         "types_observes": dict(types_observes),
         "cardinalite": cardinalite,
         "valeur_frequente": frequente,
-        "valeurs_fautives": fautes[:LIMITE_EXEMPLES],
+        "valeurs_fautives": fautes[:limite],
         "fautives_total": len(fautes),
         "absences_ecrites": [
-            {"ligne": n, "valeur": texte(v)} for n, v in absences[:LIMITE_EXEMPLES]
+            {"ligne": n, "valeur": texte(v)} for n, v in absences[:limite]
         ],
         "alertes": alertes,
     }

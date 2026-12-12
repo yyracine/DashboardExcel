@@ -37,7 +37,7 @@ from openpyxl.utils.datetime import from_excel
 
 from backend.app.ecran import lire_fichier
 from backend.app.importation import FichierRefuse
-from backend.app.lecture import est_vide, texte
+from backend.app.lecture import est_vide, texte, valeur
 from backend.app.profilage import ORDRE_JOUR, ORDRE_MOIS, ORDRES, date_ecrite
 
 NB_EXEMPLES = 5
@@ -73,16 +73,26 @@ def _jour_mois(valeur: object) -> dict:
 
 
 def analyser_colonne(
-    valeurs: list, epoch: datetime, intitule: str = "", premiere_ligne: int = 1
+    valeurs: list,
+    epoch: datetime,
+    intitule: str = "",
+    premiere_ligne: int = 1,
+    numeros: list[int] | None = None,
 ) -> dict:
-    """Faits d'une colonne de dates et questions à poser. Aucune conversion."""
+    """Faits d'une colonne de dates et questions à poser. Aucune conversion.
+
+    `numeros` sert quand les lignes ne se suivent pas (une ligne vide écartée
+    au milieu) : chaque exemple porte alors son vrai numéro de ligne.
+    """
+    if numeros is None:
+        numeros = list(range(premiere_ligne, premiere_ligne + len(valeurs)))
     dates_reelles = 0
     dates_texte = 0
     ambigues: list[tuple[int, object]] = []
     series: list[tuple[int, object]] = []
     non_lues: list[tuple[int, object]] = []
 
-    for numero, valeur in enumerate(valeurs, start=premiere_ligne):
+    for numero, valeur in zip(numeros, valeurs):
         if est_vide(valeur):
             continue
         if isinstance(valeur, (datetime, date)):
@@ -259,14 +269,6 @@ def appliquer(
     }
 
 
-def _valeur(grille: list[list], ligne: int, colonne: int) -> object:
-    index = ligne - 1
-    if not 0 <= index < len(grille):
-        return None
-    contenu = grille[index]
-    return contenu[colonne - 1] if 0 <= colonne - 1 < len(contenu) else None
-
-
 def _colonne(
     fichier: str, feuille: str, colonne: str, dossier: str | Path | None
 ) -> dict:
@@ -303,12 +305,12 @@ def _colonne(
             "donnees", f"« {feuille} » : aucune ligne de données sous l'en-tête"
         )
 
-    intitule = texte(_valeur(grille, entete["ligne"], index)) if entete else ""
+    intitule = texte(valeur(grille, entete["ligne"], index)) if entete else ""
     return {
         "lettre": lettre,
         "intitule": intitule,
         "premiere_ligne": premiere,
-        "valeurs": [_valeur(grille, n, index) for n in range(premiere, derniere + 1)],
+        "valeurs": [valeur(grille, n, index) for n in range(premiere, derniere + 1)],
         "epoch": lu["epoch"],
     }
 

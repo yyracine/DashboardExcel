@@ -14,7 +14,8 @@ détection de zone et d'en-tête appartient à `detection.py`.
 - `texte` est la forme affichable d'une valeur, telle quelle ;
 - `est_vide` dit si la cellule ne porte rien (l'espace seul ne compte pas) ;
 - `sans_accents` et `normaliser` donnent une forme comparable, pour rapprocher
-  deux écritures d'un même libellé sans toucher à la valeur d'origine.
+  deux écritures d'un même libellé sans toucher à la valeur d'origine ;
+- `valeur` lit une cellule par ses coordonnées de feuille, `None` hors grille.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Sequence
 
 
 def sans_accents(mot: str) -> str:
@@ -56,6 +57,19 @@ def est_vide(valeur: Any) -> bool:
     return valeur is None or (isinstance(valeur, str) and valeur.strip() == "")
 
 
-def normaliser(valeur: Any) -> str:
+def normaliser(valeur_lue: Any) -> str:
     """Forme comparable : casse, accents et espaces ne comptent pas."""
-    return re.sub(r"\s+", " ", sans_accents(texte(valeur)).lower()).strip()
+    return re.sub(r"\s+", " ", sans_accents(texte(valeur_lue)).lower()).strip()
+
+
+def valeur(grille: Sequence[Sequence[Any]], ligne: int, colonne: int) -> Any:
+    """Valeur d'une cellule par ses coordonnées de feuille, 1 pour la première.
+
+    Hors de la grille, la cellule n'existe pas : le résultat est `None`. Une
+    lecture ne fabrique jamais de valeur.
+    """
+    index = ligne - 1
+    if not 0 <= index < len(grille):
+        return None
+    contenu = grille[index]
+    return contenu[colonne - 1] if 0 <= colonne - 1 < len(contenu) else None

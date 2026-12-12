@@ -498,7 +498,7 @@ Règles tenues :
 - **Tous les problèmes sont listés** avec leur chemin (`colonnes[2].type`). Le premier ne cache pas les suivants.
 - **Aucune confiance par défaut.** `confiance` est obligatoire : sans elle, le contrat est incomplet, il n'est pas « fiable » par hypothèse.
 - `intitule` prend le texte de `nom` s'il n'est pas donné : c'est le même texte, donc rien d'inventé.
-- Deux colonnes dont les noms ne diffèrent que par la casse, les accents ou les espaces sont refusées : toute requête dessus serait ambiguë.
+- Deux colonnes dont les **intitulés affichés** ne diffèrent que par la casse, les accents ou les espaces sont refusées : toute requête dessus serait ambiguë. L'unicité portait sur le nom d'origine ; la décision 38 l'a déplacée sur l'intitulé affiché, le seul que l'utilisateur peut renommer.
 - `source.fichier` est un **nom**, pas un chemin. Un chemin est refusé, pour qu'aucun chemin de la machine n'entre dans un contrat (décision 21).
 - `cree_le` est une date UTC terminée par `Z` : sans fuseau, l'heure ne veut rien dire.
 - La sauvegarde **valide d'abord**, **n'écrase jamais** (`EnregistrementRefuse`) et écrit par fichier temporaire puis renommage. Un demi-fichier ne peut pas passer pour un contrat.
@@ -691,3 +691,109 @@ curl -s -X POST http://127.0.0.1:8000/dates -H "content-type: application/json" 
 ```
 
 **Limites** : 17 tests dans `test_dates.py` et 1 de plus dans `test_profilage.py` pour la lecture `mm/jj`. Le point de départ 1904 est testé par `lire_serie` seulement : aucun vrai classeur Mac n'a été essayé. La question n'a pas encore d'écran.
+
+## 37. L'écran E3 valide les colonnes, pose la question des dates et construit le contrat
+
+T1.8 demande l'écran E3 : un tableau des colonnes avec intitulé, type, rôle, complétude, badge de confiance et alertes, un aperçu des valeurs de la colonne choisie avec les valeurs non lisibles mises en évidence, la liste des lignes exclues et un bouton *Valider le tableau*. La décision 36 avait renvoyé la question jour/mois à cet écran. Deux choses manquaient : aucune route ne rendait un profil de colonne, et `contrat.py` (T1.3) n'était appelé par aucun écran.
+
+**Options**
+
+| Option | Conséquence |
+|---|---|
+| Une page qui profile elle-même dans le navigateur | Le profil existerait deux fois, en Python et en TypeScript, avec deux lectures possibles du même fichier. |
+| Un écran qui affiche seulement, sans valider | La question des dates resterait sans réponse possible, et le bouton *Valider* serait mort. |
+| Un module serveur qui profile, affiche et construit le contrat | Une seule règle, testée ; l'écran ne calcule rien. |
+
+**Décision** : troisième option, dans `backend/app/validation.py`. Deux routes : `GET /colonnes?fichier=…&feuille=…` rend le tableau des colonnes, `POST /colonnes` construit le contrat de dataset avec les choix de l'écran. La page `frontend/app/colonnes/page.tsx` affiche et renvoie les choix ; elle n'a aucune règle de lecture.
+
+- **Le profil décrit les lignes de données.** Les lignes que la détection écarte (vide, total, en-tête répété) ne sont pas profilées ; elles sont listées à part avec leur raison. Le profil d'une colonne ne dit donc pas « 38 valeurs manquantes » à cause de la ligne de total.
+- **Proposer n'est pas décider.** Le rôle vient d'une table écrite, `ROLE_PAR_TYPE` : date → `date`, nombre → `mesure`, texte et booléen → `dimension`, colonne vide → `ignorée`. Le type vient du profilage (T1.2). L'écran change les deux.
+- **La confiance vient de faits mesurés**, jamais du navigateur : `ambigu` quand une question de dates attend une réponse, `à vérifier` quand la colonne n'a pas d'intitulé, aucune valeur ou des valeurs fautives, `fiable` sinon. Le vocabulaire reste celui de la détection (décision 32).
+- **Un intitulé ne s'invente pas.** Une colonne sans intitulé garde sa lettre comme nom et comme intitulé, avec l'alerte « colonne sans intitulé dans le fichier : nommée « A » ». L'utilisateur la renomme ; jusque-là, le contrat porte `A`, qui est une position, pas un nom inventé.
+- **Renommer ne change pas l'origine.** Le contrat garde `nom` (l'intitulé du fichier) et reçoit l'intitulé choisi dans `intitule`. Deux colonnes au même intitulé affiché sont refusées par l'écran : deux libellés identiques rendraient toute requête ambiguë.
+- **Un aperçu borné, avec la raison de chaque faute.** Vingt valeurs au plus par colonne, chacune avec le texte exact du fichier (`lecture.texte`) et la raison donnée par le profilage. `profiler_colonne` reçoit `limite` (fautes et absences écrites), et `dates.analyser_colonne` reçoit `numeros` : sans cela, la onzième valeur fautive perdait sa raison, et une ligne écartée au milieu décalait les numéros de ligne des exemples. L'accès à une cellule vient de `lecture.valeur`, une seule version pour les dates et pour l'écran.
+- **La question des dates se pose ici**, une colonne à la fois, avec ses deux lectures (`03/04/2026` → `03/04/2026` en `jj/mm`, `04/03/2026` en `mm/jj`). La réponse part vers `POST /dates` (T1.7) et l'écran affiche les conversions et les valeurs laissées telles quelles.
+- **Valider, c'est construire le contrat** avec `construire_contrat` (T1.3). Un refus n'est pas une panne : la route répond 200 avec `valide: false` et la liste complète des problèmes, que l'écran affiche. Aucun fichier n'est écrit.
+- **La zone corrigée suit le parcours** : l'écran E2 passe ses cinq nombres à E3 par l'adresse (`entete_ligne`, `premiere_ligne`, `derniere_ligne`, `premiere_colonne`, `derniere_colonne`). Quatre nombres sur cinq sont refusés par le code `zone` : une plage à moitié décrite n'existe pas.
+
+**Raisons** : la règle du projet est qu'aucun chiffre n'apparaît sans calcul et qu'aucun doute ne disparaît. Un profil calculé dans le navigateur serait une seconde vérité ; un type choisi sans trace serait une correction silencieuse, alors que le contrat garde le choix et l'alerte. Et le bouton *Valider* ne peut pas exister sans produire le contrat, qui est la source de vérité de la suite du parcours.
+
+**Conséquences assumées**
+
+- **La réponse aux dates n'est pas encore gardée** : elle s'applique à l'aperçu et rien n'est enregistré. Le badge reste `ambigu` après la réponse, et l'écran le dit. La persistance est la tâche T1.11.
+- **Changer un type ne recalcule pas le profil** : la complétude, les fautes et les alertes restent celles du fichier. L'écran le dit ; le recalcul est la tâche T1.9.
+- **Les lignes écartées ne sont pas réglables** : la liste est celle de la détection. Choisir soi-même les lignes est la tâche T1.12.
+- **Un fichier à deux en-têtes identiques** était bloqué par le contrat : c'est tranché depuis, voir la décision 38. L'unicité porte maintenant sur l'intitulé affiché, donc renommer une colonne débloque la validation.
+- **Un code numérique est proposé comme mesure** : `Catégorie` (1, 2, 3) de MASSE SALARIALE sort en `entier` / `mesure`. C'est une proposition, l'écran la change ; une règle des codes viendra si le corpus la demande.
+- **Un en-tête à deux niveaux garde son niveau le plus bas** comme intitulé ; rien n'est concaténé. Aucun classeur réel du corpus n'a d'en-tête à deux niveaux.
+- **Pas de test de la page** : le projet n'a aucun outil de test pour React. La page est vérifiée par `next build` (TypeScript) et par une lecture à l'écran.
+- **`POST /colonnes` répond 200 sur un refus de contrat** : c'est un résultat attendu de la validation, pas une panne du serveur. Les vrais refus de fichier ou de zone restent en 400 avec leur code.
+
+**Mesure sur les cinq classeurs réels** (12/12/2026, serveur local) : cinq tableaux lus, chacun validé sans changement.
+
+| Classeur | Zone | Lignes | Colonnes | Alertes de colonne |
+|---|---|---|---|---|
+| PANNES | A1:H57 | 56 | 8 | `D COUT PIECES` : 38 valeurs manquantes, complétude 32 % |
+| VentesAgence | A1:F48 | 47 | 6 | aucune |
+| SALARIES POUR TCD- | A1:J29 | 28 | 10 | aucune |
+| MASSE SALARIALE | A2:F17 | 15 | 6 | `A Nom` : 1 libellé en double après normalisation |
+| MENAGER POUR TCD- | A1:F15 | 14 | 6 | aucune |
+
+Sur le kit, la question des dates s'affiche comme prévu : `04-dates-ambigues.xlsx`, feuille `Relevés`, colonne `A` → 18 dates écrites, 15 ambiguës, deux boutons ; la réponse `mm/jj` donne 18 conversions (`03/04/2026` → `04/03/2026`). `03-dates-en-texte.xlsx` pose la question des numéros de série : 4 dates réelles, 17 écrites, 3 séries.
+
+**Vérifier**
+
+```
+.venv/Scripts/python -m unittest discover -s tests -p "test_validation.py" -v
+cd frontend && NEXT_TELEMETRY_DISABLED=1 ./node_modules/.bin/next build
+
+.venv/Scripts/python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+curl -s "http://127.0.0.1:8000/colonnes?fichier=PANNES.xlsx&feuille=Pannes"
+curl -s -X POST http://127.0.0.1:8000/colonnes -H "content-type: application/json" -d '{"fichier":"PANNES.xlsx","feuille":"Pannes"}'
+```
+
+Contrôlé à l'écran, sur `http://127.0.0.1:3000/colonnes?fichier=04-dates-ambigues.xlsx&feuille=Relevés` : le tableau des colonnes, le badge `ambigu`, les deux lectures et les conversions après la réponse `mm/jj`. Contrôlé sur `PANNES.xlsx` : huit colonnes `fiable`, l'alerte de `COUT PIECES`, et le contrat affiché après *Valider le tableau*.
+
+**Limites** : 23 tests dans `test_validation.py` — colonnes et intitulés, types et rôles, complétude sur les lignes de données, lignes écartées, confiance, nombre écrit en texte, question jour/mois avec ses deux lectures, question des séries, colonne sans intitulé, aperçu borné avec sa raison au-delà de dix exemples, absence de faits de dates sur une colonne de nombres, contrat construit, changement de type et de rôle, lettre inconnue, lettre donnée deux fois, type inconnu, intitulé dupliqué, zone corrigée, zone incomplète, feuille vide. Ces tests ne prouvent pas l'affichage : c'est la lecture à l'écran qui le fait, et le navigateur de cet essai reste en arrière-plan, donc les clics réels n'arrivent pas — les boutons ont été actionnés par script.
+## 38. L'unicité d'une colonne porte sur l'intitulé affiché, pas sur l'en-tête du fichier
+
+L'écran E3 (tâche T1.8, décision 37) permet de renommer une colonne. Or un classeur peut porter deux fois le même en-tête : c'est un fait du fichier, pas une faute. Le contrat de la décision 32 refusait deux `nom` identiques, et renommer ne change que `intitule` : la validation restait bloquée, avec un bouton et un message qui ne pouvaient rien débloquer. Signalé par vous le 12/12/2026.
+
+**Options**
+
+| Option | Conséquence |
+|---|---|
+| Garder l'unicité sur `nom` | Un fichier légitime ne peut jamais être validé, et le renommage offert par l'écran ne sert à rien. |
+| Renommer change aussi `nom` | Le contrat perdrait le texte réel de l'en-tête : `nom` ne dirait plus ce que contient le fichier, et un renommage deviendrait une correction silencieuse de la source. |
+| L'unicité passe sur `intitule` | Le fait du fichier reste écrit, l'intitulé affiché devient unique, et le renommage est la correction attendue. |
+
+**Décision** : troisième option, dans `contrat.valider_contrat`.
+
+- `nom` garde le texte de l'en-tête, tel quel. Deux colonnes peuvent le partager : rien ne le renomme, et le contrat dit toujours ce que le fichier contient.
+- `intitule` doit être unique après `normaliser` : casse, accents et espaces ne distinguent pas deux libellés. C'est le seul identifiant que l'utilisateur peut changer.
+- Le refus nomme les deux colonnes par leur chemin : `contrat.colonnes[1].intitule : « Montant » répète l'intitulé de contrat.colonnes[0] (casse, accents et espaces ne distinguent pas deux libellés)`.
+- **Une seule règle** : l'écran E3 n'a plus sa propre règle de doublon (celle de la décision 37 est retirée). Le contrat la porte seul, donc l'écran et le contrat ne peuvent pas diverger.
+- **Le renommage débloque** : un fichier à deux en-têtes identiques se valide après avoir renommé l'une des deux colonnes, et seulement après. Sans renommage, l'écran affiche le refus du contrat.
+
+**Raisons** : un renommage doit débloquer un fichier légitime, sinon l'écran propose une correction qui ne corrige rien. Et le contrat doit garder le texte du fichier : changer `nom` pour faire passer la validation effacerait la seule trace de ce que le classeur contient vraiment.
+
+**Conséquences assumées**
+
+- `nom` n'est plus unique dans le contrat : la suite du parcours (phase 2, requêtes) doit désigner une colonne par son `intitule`, jamais par son `nom`. Aucune requête n'existe encore ; la règle est écrite ici pour la phase 2.
+- Le message nomme la colonne par son chemin (`contrat.colonnes[1]`), pas par sa lettre Excel : le contrat ne connaît pas la feuille. L'écran E3 montre les colonnes dans le même ordre.
+- Une colonne sans intitulé reste nommée par sa lettre (décision 37) : deux lettres ne se répètent pas, donc aucun conflit.
+- Le schéma ne change pas : mêmes clés, même `version` 1. Seule la règle d'unicité change, et un contrat déjà enregistré avec deux intitulés identiques serait refusé à la relecture. Aucun contrat n'est enregistré à ce jour.
+- Un test ancien (`test_un_seul_vocabulaire_de_confiance`) donnait le même intitulé par défaut à ses trois colonnes : il reçoit maintenant un intitulé par niveau de confiance. Le comportement testé, le vocabulaire unique, n'a pas changé.
+- Le corpus ne contient **aucun** classeur à deux en-têtes identiques dans une même zone : les 15 classeurs ont été balayés, aucune collision. La preuve de ce changement est donc un classeur fabriqué par les tests, pas un fichier réel.
+
+**Vérifier**
+
+```
+.venv/Scripts/python -m unittest discover -s tests -p "test_contrat.py" -v
+.venv/Scripts/python -m unittest discover -s tests -p "test_validation.py" -v
+.venv/Scripts/python -m unittest discover -s tests
+```
+
+`test_contrat.py` : 25 tests, dont `test_meme_nom_d_origine_accepte` (deux `nom` identiques, deux `intitule` différents → contrat valide) et `test_intitule_en_double` (`RÉGION` face à `Région` → refus). `test_validation.py` : 24 tests, dont `test_renommer_debloque_deux_en_tetes_identiques` : un classeur à deux colonnes `Montant` / `MONTANT` est refusé tel quel, puis validé après avoir renommé la colonne `B` en `Montant HT`, et le contrat garde `("Montant", "Montant")` et `("MONTANT", "Montant HT")`. Suite complète : 196 tests, code 0.
+
+**Limites** : ces deux tests prouvent la règle et le renommage, pas l'affichage de l'écran E3. Aucun classeur réel à en-têtes identiques n'a été essayé, parce que le corpus n'en contient aucun.

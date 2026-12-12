@@ -10,6 +10,7 @@
  * viennent du serveur, tels quels.
  */
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 const API_URL =
@@ -87,6 +88,24 @@ async function appeler<T>(chemin: string, init?: RequestInit): Promise<T> {
 
 function messageDe(probleme: unknown): string {
   return probleme instanceof Error ? probleme.message : String(probleme);
+}
+
+/* Lien vers E3 : la feuille choisie, et la zone corrigée si elle est la vôtre. */
+function lienColonnes(fichier: string, feuille: string, etat: EtatFeuille): string {
+  const parametres = new URLSearchParams({ fichier, feuille });
+  const zone = etat.zone_utilisee;
+  const premiere = etat.donnees.premiere_ligne;
+  if (etat.origine === "vous" && zone && etat.entete && premiere) {
+    parametres.set("entete_ligne", String(etat.entete.ligne));
+    parametres.set("premiere_ligne", String(premiere));
+    parametres.set(
+      "derniere_ligne",
+      String(etat.donnees.derniere_ligne ?? zone.max_ligne),
+    );
+    parametres.set("premiere_colonne", String(zone.min_colonne));
+    parametres.set("derniere_colonne", String(zone.max_colonne));
+  }
+  return `/colonnes?${parametres.toString()}`;
 }
 
 function champsDepuis(etat: EtatFeuille): Champs {
@@ -429,9 +448,10 @@ export default function PageZone() {
                 ))}
               </ul>
             )}
-            <p className="adresse">
-              La suite du parcours (validation des colonnes) arrive avec
-              l&apos;écran E3.
+            <p>
+              <Link href={lienColonnes(fichier, feuille, etat)}>
+                Valider les colonnes — écran E3
+              </Link>
             </p>
           </section>
         </>

@@ -8,10 +8,10 @@ revenir sans être vue.
 
     .venv/Scripts/python -m unittest discover -s tests -p "test_lecture.py" -v
 
-Ce qui est vérifié : les deux modules emploient la fonction du module commun,
-et aucun des deux ne porte une fonction dont le corps compilé est celui d'une
-fonction de lecture, quel que soit son nom. Ce qui n'est pas vérifié ici : le
-contenu de ces fonctions, couvert par les tests de détection et de profilage.
+Ce qui est vérifié : chaque module emploie la fonction du module commun, et
+aucun ne porte une fonction dont le corps compilé est celui d'une fonction de
+lecture, quel que soit son nom. Ce qui n'est pas vérifié ici : le contenu de
+ces fonctions, couvert par les tests de détection, de profilage et des dates.
 """
 
 from __future__ import annotations
@@ -25,12 +25,18 @@ RACINE = Path(__file__).resolve().parents[1]
 if str(RACINE) not in sys.path:
     sys.path.insert(0, str(RACINE))
 
-from backend.app import detection, lecture, profilage  # noqa: E402
+from backend.app import dates, detection, lecture, profilage, validation  # noqa: E402
 
-# Fonctions que les deux modules emploient. `sans_accents` n'est appelée que par
-# `normaliser` : elle est donc couverte par le module commun, pas par un import.
-NOMS_EMPLOYES = ("texte", "est_vide", "normaliser")
-NOMS_LECTURE = ("sans_accents", "texte", "est_vide", "normaliser")
+# Fonctions de `lecture` que chaque module emploie. `sans_accents` n'est appelée
+# que par `normaliser` : elle est donc couverte par le module commun, pas par un
+# import.
+EMPLOIS = {
+    detection: ("texte", "est_vide", "normaliser"),
+    profilage: ("texte", "est_vide", "normaliser"),
+    dates: ("texte", "est_vide", "valeur"),
+    validation: ("texte", "est_vide", "valeur"),
+}
+NOMS_LECTURE = ("sans_accents", "texte", "est_vide", "normaliser", "valeur")
 
 # Corps compilé de chaque fonction de lecture. Comparer le code, et non le
 # texte du fichier, attrape aussi une copie renommée (`_texte`, `lire_texte`)
@@ -39,9 +45,9 @@ CORPS_LECTURE = {nom: getattr(lecture, nom).__code__.co_code for nom in NOMS_LEC
 
 
 class TestLectureCommune(unittest.TestCase):
-    def test_les_deux_modules_emploient_la_meme_fonction(self) -> None:
-        for module in (detection, profilage):
-            for nom in NOMS_EMPLOYES:
+    def test_chaque_module_emploie_la_meme_fonction(self) -> None:
+        for module, noms in EMPLOIS.items():
+            for nom in noms:
                 with self.subTest(module=module.__name__, nom=nom):
                     self.assertIs(
                         getattr(module, nom),
@@ -50,7 +56,7 @@ class TestLectureCommune(unittest.TestCase):
                     )
 
     def test_aucun_module_ne_porte_une_copie_de_lecture(self) -> None:
-        for module in (detection, profilage):
+        for module in EMPLOIS:
             for nom, fonction in vars(module).items():
                 if not inspect.isfunction(fonction) or fonction.__module__ != module.__name__:
                     continue  # fonction importée, donc pas une copie

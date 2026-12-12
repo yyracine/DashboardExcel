@@ -13,7 +13,8 @@ confiance de chaque colonne ; l'aperçu borné avec la raison des valeurs
 fautives ; l'absence de faits de dates sur une colonne de nombres ; le contrat
 de dataset construit avec les choix de l'écran, et chaque refus qui le bloque ;
 le profil recalculé pour un type choisi (tâche T1.9), avec les valeurs qui ne
-passent pas ce type.
+passent pas ce type ; les règles bloquantes et leurs messages (tâche T1.10),
+avec le refus de la validation qu'elles provoquent.
 
 Ce qui n'est pas vérifié ici : l'affichage (la page
 `frontend/app/colonnes/page.tsx` n'a pas de test dans le projet), la détection
@@ -509,6 +510,128 @@ class TestRecalcul(Base):
         alertes = " ".join(colonne["alertes"])
         self.assertIn("3 valeur(s) fautive(s)", alertes)
         self.assertNotIn("1 valeur(s) fautive(s)", alertes)
+
+
+AUCUNE_DATE = [
+    ["Date", "Valeur"],
+    ["lundi", 1],
+    ["mardi", 2],
+]
+
+
+class TestConflitsBloquants(Base):
+    """Tâche T1.10 : les règles bloquantes, leurs messages et leur refus."""
+
+    def test_type_date_sans_aucune_date_bloque(self) -> None:
+        self.fabriquer(AUCUNE_DATE, nom="sans-date.xlsx")
+        profil = profil_type(
+            "sans-date.xlsx", "Ventes", "A", "date", dossier=self.dossier
+        )
+        self.assertEqual(len(profil["bloquants"]), 1)
+        self.assertIn("ne lit aucune date", profil["bloquants"][0])
+        self.assertIn("2 valeur(s) remplie(s)", profil["bloquants"][0])
+        self.assertIn("corrigez la colonne", profil["bloquants"][0])
+
+    def test_date_ecrite_en_texte_ne_bloque_pas(self) -> None:
+        profil = profil_type(
+            "budget.xlsx", "Ventes", "A", "date", dossier=self.dossier
+        )
+        self.assertEqual(profil["fautives_total"], 3)
+        self.assertEqual(profil["bloquants"], [])
+
+    def test_nombres_qui_pourraient_etre_des_dates_bloquent(self) -> None:
+        self.fabriquer(
+            [["Date", "Valeur"], [46093, 1], [46096, 2]], nom="series.xlsx"
+        )
+        profil = profil_type(
+            "series.xlsx", "Ventes", "A", "date", dossier=self.dossier
+        )
+        self.assertEqual(len(profil["bloquants"]), 1)
+        self.assertIn("ne lit aucune date", profil["bloquants"][0])
+
+    def test_colonne_vide_en_date_bloque(self) -> None:
+        self.fabriquer(
+            [["Date", "Valeur"], [None, 1], [None, 2]], nom="vide-date.xlsx"
+        )
+        profil = profil_type(
+            "vide-date.xlsx", "Ventes", "A", "date", dossier=self.dossier
+        )
+        self.assertEqual(len(profil["bloquants"]), 1)
+        self.assertIn("0 valeur(s) remplie(s)", profil["bloquants"][0])
+
+    def test_mesure_textuelle_bloque(self) -> None:
+        bloquant = profil_type(
+            "budget.xlsx", "Ventes", "B", "texte", "mesure", dossier=self.dossier
+        )
+        self.assertEqual(len(bloquant["bloquants"]), 1)
+        self.assertIn("une mesure doit être entier ou décimal", bloquant["bloquants"][0])
+        self.assertIn("type numérique", bloquant["bloquants"][0])
+        dimension = profil_type(
+            "budget.xlsx", "Ventes", "B", "texte", "dimension", dossier=self.dossier
+        )
+        self.assertEqual(dimension["bloquants"], [])
+
+    def test_mesure_numerique_ne_bloque_pas(self) -> None:
+        profil = profil_type(
+            "budget.xlsx", "Ventes", "C", "décimal", "mesure", dossier=self.dossier
+        )
+        self.assertEqual(profil["bloquants"], [])
+
+    def test_role_date_sur_texte_bloque(self) -> None:
+        profil = profil_type(
+            "budget.xlsx", "Ventes", "B", "texte", "date", dossier=self.dossier
+        )
+        self.assertEqual(len(profil["bloquants"]), 1)
+        self.assertIn("le rôle date demande le type « date »", profil["bloquants"][0])
+
+    def test_role_ignore_ne_bloque_rien(self) -> None:
+        self.fabriquer(AUCUNE_DATE, nom="sans-date.xlsx")
+        profil = profil_type(
+            "sans-date.xlsx",
+            "Ventes",
+            "A",
+            "date",
+            "ignorée",
+            dossier=self.dossier,
+        )
+        self.assertEqual(profil["bloquants"], [])
+
+    def test_role_inconnu_refuse(self) -> None:
+        with self.assertRaises(FichierRefuse) as refus:
+            profil_type(
+                "budget.xlsx", "Ventes", "C", "décimal", "axe", dossier=self.dossier
+            )
+        self.assertEqual(refus.exception.code, "role")
+        self.assertIn("n'est pas un rôle connu", str(refus.exception))
+
+    def test_le_fichier_lu_porte_ses_conflits(self) -> None:
+        self.fabriquer(AUCUNE_DATE, nom="sans-date.xlsx")
+        table = colonnes_fichier("sans-date.xlsx", "Ventes", dossier=self.dossier)
+        self.assertTrue(all(isinstance(c["bloquants"], list) for c in table["colonnes"]))
+        self.assertEqual(self.colonne(table, "A")["bloquants"], [])
+
+    def test_validation_refusee_par_un_conflit_bloquant(self) -> None:
+        resultat = valider_fichier(
+            "budget.xlsx",
+            "Ventes",
+            colonnes=[{"lettre": "B", "type": "date"}],
+            dossier=self.dossier,
+        )
+        self.assertFalse(resultat["valide"])
+        self.assertIsNone(resultat["contrat"])
+        self.assertEqual(len(resultat["problemes"]), 1)
+        self.assertTrue(resultat["problemes"][0].startswith("colonne B : "))
+        self.assertIn("ne lit aucune date", resultat["problemes"][0])
+
+    def test_validation_accepte_un_role_tenable(self) -> None:
+        resultat = valider_fichier(
+            "budget.xlsx",
+            "Ventes",
+            colonnes=[{"lettre": "C", "role": "mesure"}],
+            dossier=self.dossier,
+        )
+        self.assertTrue(resultat["valide"])
+        self.assertEqual(resultat["contrat"]["colonnes"][2]["role"], "mesure")
 
 
 if __name__ == "__main__":

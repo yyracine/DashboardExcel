@@ -32,15 +32,15 @@ Le projet est découpé en phases. **La phase 0 est close** et **la phase 1 est 
 | `scripts/mesurer_detection.py` | **T1.1.** Met côte à côte le détecteur, la vérité terrain et l'inventaire. Niveaux `=`, `≠`, `…`, `·`, codes 0/1/2. |
 | `scripts/prouver_formules.py` | **Preuve T1.5.** Fabrique un classeur avec une formule sans valeur calculée, le fait lire par le détecteur, affiche les alertes et contrôle cinq points de la décision 19. Code 0 = preuve tenue, 1 = régression. Le classeur temporaire est effacé. |
 | `backend/app/dates.py` | **T1.7.** Dates : lecture d'un numéro de série Excel avec le point de départ du classeur (1900 ou 1904), question jour/mois avec ses deux lectures, application des réponses. Rien n'est converti sans réponse et aucun fichier n'est modifié (décision 36). |
-| `backend/app/validation.py` | **T1.8 et T1.9.** Écran E3 côté serveur : colonnes de la zone avec type, rôle, complétude, confiance et alertes ; aperçu borné des valeurs avec la raison de chaque faute ; lignes écartées nommées ; question des dates reprise de T1.7 ; profil recalculé pour le type choisi (`profil_type`) ; contrat de dataset construit avec les choix de l'écran, ou refusé avec tous ses problèmes (décisions 37 et 39). |
+| `backend/app/validation.py` | **T1.8 à T1.10.** Écran E3 côté serveur : colonnes de la zone avec type, rôle, complétude, confiance et alertes ; aperçu borné des valeurs avec la raison de chaque faute ; lignes écartées nommées ; question des dates reprise de T1.7 ; profil recalculé pour le type et le rôle choisis (`profil_type`) ; règles bloquantes avec leur message (`_bloquants`) ; contrat de dataset construit avec les choix de l'écran, ou refusé avec tous ses problèmes (décisions 37, 39 et 40). |
 | `backend/app/lecture.py` | Lecture commune d'une valeur : forme affichable (toutes les décimales), vide, accents, normalisation, valeur d'une cellule par ses coordonnées. Une seule version, partagée par la détection, le profilage, les dates et l'écran E3 (décision 31). |
 | `backend/app/profilage.py` | **T1.2.** Profil d'une colonne : type, complétude, cardinalité, valeur fréquente, valeurs fautives avec leur ligne. Interprète pour classer, ne convertit rien (décision 30). |
 | `backend/app/contrat.py` | **T1.3.** Contrat de dataset : schéma strict en français, un seul vocabulaire de confiance (`fiable`, `à vérifier`, `ambigu`, celui de la détection), validation qui liste tous les problèmes, sauvegarde JSON sans écrasement et relecture (décision 32). |
 | `backend/app/importation.py` | **T1.4.** Import d'un classeur et liste des feuilles (état, lignes, colonnes, zone) ; refus nommés `absent`, `verrou`, `format`, `taille`, `protege`, `corrompu`, `illisible`, limite de 50 Mo réglable (décision 33). |
 | `backend/app/ecran.py` | **T1.6.** Écran E2 côté serveur : classeurs du dossier surveillé (nom et taille, jamais un chemin), feuilles d'un classeur, état d'une feuille avec aperçu borné à 12 × 12, correction de zone en cinq nombres vérifiés en Python. Une zone corrigée porte `origine: vous` et aucun score (décision 35). |
 | `frontend/app/zone/page.tsx` | **T1.6.** Page E2 : choix du classeur et de la feuille, encadré de confiance, aperçu avec la zone surlignée, cinq champs de correction, alertes, lien vers E3. Elle n'analyse rien : elle affiche ce que le serveur calcule. |
-| `frontend/app/colonnes/page.tsx` | **T1.8.** Page E3 : tableau des colonnes (intitulé, type, rôle, complétude, badge de confiance, alertes), aperçu des valeurs avec les fautes en rouge, question des dates avec ses deux lectures, lignes écartées, bouton *Valider le tableau* et contrat affiché ou refusé. |
-| `tests/` | 207 tests `unittest`, dont 7 pour la comparaison de gabarits, 22 pour la détection T1.1 et T1.5, 27 pour le profilage T1.2 et T1.9, 2 pour la lecture commune, 25 pour le contrat T1.3, 17 pour l'import T1.4, 1 qui exécute l'outil de preuve des formules, 15 pour l'écran E2, 19 pour les dates T1.7 et 32 pour l'écran E3. |
+| `frontend/app/colonnes/page.tsx` | **T1.8 à T1.10.** Page E3 : tableau des colonnes (intitulé, type, rôle, complétude, badge de confiance, alertes, marque « bloquant »), aperçu des valeurs avec les fautes en rouge, question des dates avec ses deux lectures, lignes écartées, liste des conflits bloquants avec la correction attendue, bouton *Valider le tableau* désactivé pendant un conflit, et contrat affiché ou refusé. |
+| `tests/` | 219 tests `unittest`, dont 7 pour la comparaison de gabarits, 22 pour la détection T1.1 et T1.5, 27 pour le profilage T1.2 et T1.9, 2 pour la lecture commune, 25 pour le contrat T1.3, 17 pour l'import T1.4, 1 qui exécute l'outil de preuve des formules, 15 pour l'écran E2, 19 pour les dates T1.7 et 44 pour l'écran E3. |
 | `.github/workflows/tests.yml` | Suite complète à chaque push, `ubuntu-latest` + Python 3.13, `timeout-minutes: 10` (décision 23). |
 | `DECISIONS.md` | 38 arbitrages, chacun avec les options, la décision, les raisons, les conséquences. |
 | `corpus/phase-0/kit-de-depart/` | 10 classeurs fictifs avec 5 pièges, stables byte pour byte (SHA-256 `d4684841…92b4cc`). |
@@ -198,6 +198,16 @@ Mesure sur `PANNES.xlsx`, colonne `A` (dates) passée en « texte » : 56 valeur
 
 Limites : chaque changement relit le classeur (durée non mesurée) ; rien n'est enregistré (T1.11) ; la page n'a pas de test automatique.
 
+### 5 decies. T1.10 — règles bloquantes et messages (12/12/2026)
+
+Un conflit bloquant est un choix qu'une colonne ne peut pas tenir. Trois règles, dans `validation._bloquants`, avec la correction attendue : type `date` sans aucune date lisible ; rôle `mesure` sur un type qui ne s'additionne pas ; rôle `date` sur un autre type. Une colonne `ignorée` ne bloque rien. Le serveur rend ces conflits avec chaque colonne (`bloquants`), `POST /colonne` reçoit aussi le rôle, et `valider_fichier` refuse un conflit avant de construire le contrat (décision 40).
+
+L'écran liste « Colonne B — le type « date » ne lit aucune date dans 56 valeur(s) remplie(s) : choisissez un autre type, ou corrigez la colonne. », marque la ligne en rouge et désactive *Valider le tableau*. Les alertes non bloquantes restent un bandeau jaune.
+
+Mesure sur `PANNES.xlsx` : colonne `A` en rôle « mesure » → un conflit (« une mesure doit être entier ou décimal, pas « date » »), bouton désactivé ; retour à « dimension » → plus de conflit, bouton actif. Colonne `B` en type `date` → « ne lit aucune date dans 56 valeur(s) remplie(s) » ; rôle « ignorée » → plus de conflit, et `POST /colonnes` répond `valide: true`. Avec la colonne `A` en « mesure », la validation répond `valide: false`, `contrat: null`, « colonne A : … ». Rôle « axe » → 400, code `role`.
+
+Limites : un classeur dont toutes les colonnes sont ignorées se valide ; le rôle `identifiant` de la spécification n'existe pas encore ; la page n'a pas de test automatique.
+
 ## 6. Les décisions, en bref
 
 Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le travail quotidien :
@@ -229,6 +239,7 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 - §37 : l'écran E3 (T1.8) profile côté serveur, propose type et rôle, calcule la confiance sur des faits, nomme une colonne sans intitulé par sa lettre, pose la question des dates, et construit le contrat de dataset ; un refus de contrat répond 200 avec `valide: false` et tous ses problèmes ; aucun fichier n'est écrit.
 - §38 : l'unicité d'une colonne porte sur l'**intitulé affiché** (casse, accents et espaces ignorés), pas sur l'en-tête du fichier ; deux en-têtes identiques sont un fait, et renommer une colonne débloque la validation. Une seule règle, dans le contrat.
 - §39 : changer le type d'une colonne recalcule son profil **sur le serveur** (`POST /colonne`) ; les fautes sont celles du type choisi, et le contrat porte les mêmes alertes ; un décimal ne passe pas un type entier ; un type inconnu est refusé (code `type`).
+- §40 : un conflit bloquant est un choix que la colonne ne peut pas tenir (type `date` sans date lisible, mesure non numérique, rôle date sur un autre type) ; une colonne ignorée ne bloque rien ; le serveur rend le conflit **et son message**, l'écran désactive le bouton, et la validation refuse sans l'écran ; un rôle inconnu est refusé (code `role`).
 - `AGENT.md` §8 : `RESUME.md` ne cite **aucun hash de commit fixe** ; on écrit `git log -1 --oneline`, et « voir la page Actions » pour la CI. Seul le journal des sessions cite des hashes, car ils racontent un événement passé.
 
 ## 7. Historique des sessions
@@ -262,6 +273,7 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 | 12/12/2026 | Commit `0578e38` (T1.8, unicité sur l'intitulé, relecture) poussé ; CI verte (run 48975013816, job `tests` success, 5 étapes utiles OK). |
 | 12/12/2026 | **Relecture de T1.8 et de la règle d'unicité** : `lecture.valeur` remplace les deux copies de l'accès à une cellule (`validation._case`, `dates._valeur`), et `test_lecture.py` garde les quatre modules ; `profilage` borne aussi les absences écrites par `limite`, donc l'aperçu E3 donne la raison de chaque valeur ; `_choix` construit chaque colonne une seule fois ; le champ `alertes` inutilisé quitte la réponse E3 et l'en-tête s'affiche ; `aria-label` sur les champs. Suite : 197 tests OK, `next build` OK. |
 | 12/12/2026 | **Relecture de T1.9** : `profil_type` refuse une lettre invalide par `None` au lieu d'un indice 0 ; `_table` nomme `imposes` son dictionnaire et passe `type_impose` par mot-clé ; `valider_fichier` construit ce dictionnaire par une boucle lisible ; `_confiance` perd le test redondant sur le type « vide » (`nb_remplies` le couvre) ; la page regroupe ses trois appels dans `lancer` (message d'attente, refus affiché, rien à appliquer si l'appel échoue). Suite : 207 tests OK, `next build` OK. |
+| 12/12/2026 | **T1.10** : règles bloquantes et messages. `validation._bloquants` (type `date` sans date lisible, mesure non numérique, rôle date sur un autre type ; une colonne ignorée ne bloque rien) ; `_colonne` rend `bloquants` et reçoit le rôle ; `profil_type` et `POST /colonne` reçoivent le rôle (rôle inconnu : 400, code `role`) ; `valider_fichier` refuse avant le contrat avec les mêmes phrases ; la page liste les conflits, marque la ligne et désactive le bouton ; bandeau jaune pour les alertes non bloquantes. `DECISIONS.md` §40, 12 tests. Mesure réelle : `PANNES` colonne `B` en `date` → « ne lit aucune date dans 56 valeur(s) remplie(s) » ; colonne `A` en « mesure » → conflit, bouton désactivé ; rôle « ignorée » → validation `valide: true`. Suite : 219 tests OK, `next build` OK, `etat_phase0.py` code 0, kit 0 ligne modifiée. |
 | 12/12/2026 | **T1.9** : recalcul du profil au changement de type. `profilage.profiler_colonne` reçoit `type_impose`, le vocabulaire des types passe dans `profilage.TYPES` (importé par `contrat`), un décimal devient une faute dans une colonne « entier » ; `validation.profil_type` et `POST /colonne` rendent la colonne recalculée ; `valider_fichier` recalcule avant le contrat ; la page remplace la ligne et liste les valeurs fautives avec leur raison. `DECISIONS.md` §39, 7 tests dans `test_validation.py`, 3 dans `test_profilage.py`. Mesure réelle : `PANNES` colonne `A` en « texte » → 56 valeurs fautives, contrat avec la même alerte. Suite : 207 tests OK, `next build` OK, `etat_phase0.py` code 0, kit 0 ligne modifiée. |
 | 12/12/2026 | **Correction de T1.8** (demandée par vous) : le contrat refusait deux `nom` identiques, donc renommer une colonne ne débloquait pas un fichier à deux en-têtes identiques. `contrat.valider_contrat` fait porter l'unicité sur `intitule` et laisse `nom` libre ; la règle de doublon de l'écran E3 est retirée pour n'en garder qu'une. `DECISIONS.md` §38, amendement de §32 et §37. Tests : `test_meme_nom_d_origine_accepte`, `test_intitule_en_double`, `test_renommer_debloque_deux_en_tetes_identiques`. Suite : 196 tests OK. Les 15 classeurs du corpus n'ont aucune collision d'en-tête : la preuve est un classeur fabriqué. |
 | 10/12/2026 | **T1.5, formules sans valeur** : `detecter_classeur` relit le classeur sans `data_only`, `_formules` donne leurs positions ; une ligne qui n'en contient qu'une n'est plus « vide », elle est comptée et nommée (`lignes_formule`), et une colonne de formules n'est pas dite vide (décision 19, §34). 3 tests de plus. Suite : 135 tests OK. Aucun classeur du corpus n'a de formule sans valeur : seule la preuve par tests existe. |
@@ -271,27 +283,26 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 1. **Remplir les quatre gabarits réels encore vides** (MASSE SALARIALE, MENAGER, PANNES, SALARIES), à la main et classeur ouvert : sans eux, `scripts/mesurer_detection.py` reste en code 2 et T1.1 ne peut pas être déclarée bonne.
 2. **Augmenter le corpus réel vers 15 classeurs** (décision 16) avant de conclure sur la détection.
 3. **T1.3 et T1.4 sont faites** : contrat de dataset (décision 32), import et liste des feuilles avec refus nommés (décision 33).
-4. **T1.5 à T1.9 sont faites** : lignes vides et colonnes (décision 34), écran E2 et correction de zone (décision 35), dates et numéros de série (décision 36), écran E3 de validation des colonnes (décision 37), recalcul du profil pour le type choisi (décision 39). La suite de la phase 1 : **T1.10** (règles bloquantes et messages), **T1.11** (persistance et versionnement du contrat), **T1.12** (exclusion de lignes par vous), puis **T1.13** (test de bout en bout sur tout le corpus).
+4. **T1.5 à T1.10 sont faites** : lignes vides et colonnes (décision 34), écran E2 et correction de zone (décision 35), dates et numéros de série (décision 36), écran E3 de validation des colonnes (décision 37), recalcul du profil pour le type choisi (décision 39), règles bloquantes et messages (décision 40). La suite de la phase 1 : **T1.11** (persistance et versionnement du contrat), **T1.12** (exclusion de lignes par vous), puis **T1.13** (test de bout en bout sur tout le corpus).
 5. Après chaque étape : `.venv/Scripts/python scripts/etat_phase0.py; echo "CODE=$?"` doit rester à **0**, et la suite de tests doit passer.
 
 ## 9. Ce qui est modifié et non commité (au 12/12/2026)
 
 ```
- M backend/app/contrat.py          (T1.9 : TYPES importé de profilage)
- M backend/app/main.py             (T1.9 : POST /colonne)
- M backend/app/profilage.py        (T1.9 : type_impose, TYPES, décimal en entier)
- M backend/app/validation.py       (T1.9 : profil_type, _lecture, _table)
- M DECISIONS.md                    (décision 39)
- M frontend/app/colonnes/page.tsx  (T1.9 : recalcul au changement de type)
+ M AGENT.md                        (T1.10 : 219 tests)
+ M DECISIONS.md                    (décision 40)
  M RESUME.md
- M tests/test_profilage.py         (T1.9 : 3 tests)
- M tests/test_validation.py        (T1.9 : 6 tests)
+ M backend/app/main.py             (T1.10 : rôle dans POST /colonne)
+ M backend/app/validation.py       (T1.10 : _bloquants, rôle imposé, refus avant le contrat)
+ M frontend/app/colonnes/page.tsx  (T1.10 : conflits, bouton désactivé, rôle recalculé)
+ M frontend/app/globals.css        (T1.10 : ligne bloquée, bandeau jaune)
+ M tests/test_validation.py        (T1.10 : 12 tests)
  M tests/verite-terrain/01-titre-et-commentaire.json   (rempli par l'utilisateur)
  M tests/verite-terrain/05-nombres-en-texte.json      (rempli par l'utilisateur)
  M tests/verite-terrain/06-sous-totaux-au-milieu.json (rempli par l'utilisateur)
 ```
 
-T1.1 à T1.8 sont commités et poussés ; la CI est verte. T1.9 est écrit et vérifié, pas encore commité. Voir `git log -1 --oneline` et la page Actions du dépôt.
+T1.1 à T1.9 sont commités et poussés ; la CI est verte. T1.10 est écrit et vérifié, pas encore commité. Voir `git log -1 --oneline` et la page Actions du dépôt.
 
 Ces trois fichiers appartiennent à l'utilisateur : ne pas les committer sans demande explicite (`AGENT.md` §3).
 

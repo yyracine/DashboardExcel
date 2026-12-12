@@ -838,3 +838,46 @@ L'écran E3 (décision 37) laissait changer le type d'une colonne, mais le profi
 ```
 
 `test_validation.py` : 32 tests, dont `test_type_impose_texte_liste_les_nombres` (colonne `C` en « texte » → 3 valeurs fautives, lignes 3, 4 et 6, raison « nombre dans une colonne de texte : à examiner »), `test_type_impose_entier_signale_les_decimaux` (`10.5` en « entier » → une faute ligne 2) `test_valider_recalcule_les_alertes_du_type_choisi` (le contrat porte « 3 valeur(s) fautive(s) », pas celle du fichier) et `test_type_impose_sur_colonne_sans_valeur_reste_a_verifier` (une colonne vide imposée en « texte » reste « à vérifier »). `test_profilage.py` : 3 tests de plus. Suite complète : 207 tests, code 0.
+
+---
+
+## 40. Les règles qui bloquent la validation, et leur message (T1.10)
+
+La spécification demande deux choses que l'écran E3 ne faisait pas : le bouton de validation reste désactivé tant qu'un conflit bloquant existe (§6.1, écran E3), et le message dit précisément quoi corriger (critère A6). Avant cette tâche, tout arrivait après le clic, sous forme de phrases du contrat (`contrat.colonnes[2].type`), sans que l'écran sache ce qui était bloquant.
+
+**Options**
+
+| Option | Conséquence |
+|---|---|
+| Décider dans la page | Les règles vivraient dans deux langages, et le serveur accepterait un contrat que l'écran refuse : la divergence des deux lectures (décision 31). |
+| Un serveur qui ne rend qu'un booléen | L'écran ne pourrait pas dire quoi corriger sans une seconde règle pour le texte. |
+| Le serveur rend les conflits avec chaque colonne, messages compris | Une seule règle ; l'écran affiche et désactive, il ne décide pas. La validation les refuse aussi, même si la requête arrive sans écran. |
+
+**Décision** : troisième option.
+
+- `validation._bloquants` porte les trois règles. Un conflit est un choix que la colonne ne peut pas tenir :
+  1. **type `date` sans aucune date lisible** — `dates_reelles + dates_texte == 0`, fait de `dates.py`, **pas** `fautives_total` : une date écrite en texte se lit comme une date, elle reste une faute de forme (décision 39) et ne bloque pas. Message : « le type « date » ne lit aucune date dans N valeur(s) remplie(s) : choisissez un autre type, ou corrigez la colonne ».
+  2. **rôle `mesure` sur un type qui ne s'additionne pas** (tout sauf `entier` et `décimal`) : « une mesure doit être entier ou décimal, pas « texte » : choisissez un type numérique, ou le rôle dimension ».
+  3. **rôle `date` sur un type autre que `date`** : « le rôle date demande le type « date », pas « texte » : choisissez ce type, ou un autre rôle ».
+- Une colonne de rôle **`ignorée`** ne bloque rien : elle sort du dataset, son contenu ne sera ni agrégé ni dessiné. Le contrat la garde quand même (décision 32) : rien ne disparaît en silence.
+- `profil_type` reçoit aussi le rôle (`POST /colonne`) : le type et le rôle partent ensemble, pour que les conflits affichés décrivent le choix visible. Un rôle inconnu est refusé (400, code `role`), comme un type (décision 39).
+- `valider_fichier` refuse un conflit bloquant **avant** le contrat, avec les mêmes phrases préfixées par « colonne B : ». Un bouton grisé n'est pas une règle : le serveur ne dépend pas de l'écran.
+- L'écran liste chaque conflit avec sa colonne et sa correction, désactive *Valider le tableau* et marque la ligne en rouge. Les alertes non bloquantes restent un bandeau jaune : elles n'empêchent pas la validation, et le contrat les garde.
+
+**Raisons** : un bouton grisé sans phrase est une impasse ; la phrase doit dire quelle colonne et quel geste. Et une règle qui vit dans l'écran seul n'est pas une règle : la même requête envoyée sans l'écran doit être refusée de la même façon.
+
+**Conséquences assumées**
+
+- Le message compte les valeurs remplies et ne pose aucun seuil : cent dates illisibles sur mille ne bloquent pas, les alertes de la colonne le disent.
+- Un classeur où toutes les colonnes sont ignorées se valide : le contrat décrit alors un dataset sans colonne. Rien n'est agrégé, rien n'est inventé ; l'écran de requête n'aura aucune colonne à offrir. À trancher si cela gêne.
+- Le rôle `identifiant` de la spécification (§4) n'existe pas encore : `ROLES` reste `date`, `dimension`, `mesure`, `ignorée`. Ajouter un rôle demandera une décision et un test.
+- La page n'a pas de test automatique (comme le reste de l'interface) : les conflits ont été vérifiés à la main sur `PANNES.xlsx` (voir `RESUME.md` §5 decies).
+
+**Vérifier**
+
+```
+.venv/Scripts/python -m unittest discover -s tests -p "test_validation.py" -v
+.venv/Scripts/python -m unittest discover -s tests
+```
+
+`test_validation.py` : 44 tests, dont `test_type_date_sans_aucune_date_bloque`, `test_date_ecrite_en_texte_ne_bloque_pas` (la colonne `A` du classeur de test garde 3 fautes de forme et aucun conflit), `test_nombres_qui_pourraient_etre_des_dates_bloquent` (numéros de série : la question n'a pas de réponse, le type date bloque), `test_colonne_vide_en_date_bloque`, `test_mesure_textuelle_bloque`, `test_mesure_numerique_ne_bloque_pas`, `test_role_date_sur_texte_bloque`, `test_role_ignore_ne_bloque_rien`, `test_role_inconnu_refuse` et `test_validation_refusee_par_un_conflit_bloquant` (le contrat n'est pas construit, le problème commence par « colonne B : »). Suite complète : 219 tests, code 0.

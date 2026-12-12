@@ -252,6 +252,27 @@ button {
   background: #fdf0f0;
 }
 
+/* T1.10 : une colonne en conflit bloquant se voit dans le tableau */
+.tableau-colonnes .ligne-bloquee td,
+.tableau-colonnes .ligne-bloquee th {
+  background: #fdf0f0;
+}
+
+/* T1.10 : alerte non bloquante — bandeau jaune, validation possible */
+.bandeau-avertissement {
+  background: #fdf3dc;
+  border-left: 3px solid #e0b44a;
+  border-radius: 6px;
+  padding: 0.6rem 0.9rem;
+  color: #6b5116;
+}
+
+button:disabled {
+  background: #9aa3af;
+  border-color: #9aa3af;
+  cursor: not-allowed;
+}
+
 .valeur-raison {
   color: #7a2f2f;
   font-size: 0.85rem;

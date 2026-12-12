@@ -14,6 +14,10 @@
  * Changer un type (tâche T1.9) demande au serveur le profil recalculé de cette
  * colonne : les valeurs qui ne passent pas le type choisi arrivent avec leur
  * raison, et remplacent le profil du fichier pour cette colonne.
+ *
+ * Les règles bloquantes (tâche T1.10) viennent du serveur avec chaque colonne :
+ * un conflit est listé avec la correction attendue, et le bouton de validation
+ * reste désactivé tant qu'il en existe un.
  */
 
 import Link from "next/link";
@@ -66,6 +70,7 @@ type Colonne = {
   remplies: number;
   nb_lignes: number;
   fautives_total: number;
+  bloquants: string[];
   alertes: string[];
   dates: Dates | null;
   valeurs: Valeur[];
@@ -173,16 +178,26 @@ function Contenu() {
    */
   function profilDe(colonne: Colonne): Colonne {
     const profil = profils[colonne.lettre];
-    return profil && profil.type === choix[colonne.lettre]?.type ? profil : colonne;
+    const courant = choix[colonne.lettre];
+    return profil && profil.type === courant?.type && profil.role === courant?.role
+      ? profil
+      : colonne;
   }
 
   const base = table?.colonnes.find((c) => c.lettre === selection) ?? null;
   const colonne = base ? profilDe(base) : null;
 
-  function modifier(lettre: string, champ: keyof Choix, valeur: string) {
+  /** Conflits bloquants du choix affiché, colonne par colonne (T1.10). */
+  const blocages = table
+    ? table.colonnes.flatMap((c) =>
+        profilDe(c).bloquants.map((message) => ({ lettre: c.lettre, message })),
+      )
+    : [];
+
+  function modifierChoix(lettre: string, changement: Partial<Choix>) {
     setChoix((actuel) => ({
       ...actuel,
-      [lettre]: { ...actuel[lettre], [champ]: valeur },
+      [lettre]: { ...actuel[lettre], ...changement },
     }));
     setValidation(null);
   }
@@ -219,8 +234,14 @@ function Contenu() {
     }
   }
 
-  async function changerType(lettre: string, type: string) {
-    modifier(lettre, "type", type);
+  /** Change un choix et demande le profil recalculé pour ce choix (T1.9, T1.10).
+   *
+   * Le type et le rôle partent ensemble : les fautes et les conflits affichés
+   * décrivent exactement le choix visible à l'écran.
+   */
+  async function recalculer(lettre: string, changement: Partial<Choix>) {
+    modifierChoix(lettre, changement);
+    const { type, role } = { ...choix[lettre], ...changement };
     const profil = await lancer(
       `recalcul du profil de la colonne ${lettre}`,
       () =>
@@ -232,6 +253,7 @@ function Contenu() {
             feuille,
             colonne: lettre,
             type,
+            role,
             zone: zoneDemandee(),
           }),
         }),
@@ -368,7 +390,9 @@ function Contenu() {
                     return (
                       <tr
                         key={c.lettre}
-                        className={c.lettre === selection ? "ligne-choisie" : ""}
+                        className={`${c.lettre === selection ? "ligne-choisie " : ""}${
+                          profil.bloquants.length > 0 ? "ligne-bloquee" : ""
+                        }`}
                       >
                         <th>{c.lettre}</th>
                         <td>
@@ -377,7 +401,7 @@ function Contenu() {
                             aria-label={`Intitulé de la colonne ${c.lettre}`}
                             value={choix[c.lettre]?.intitule ?? c.nom}
                             onChange={(e) =>
-                              modifier(c.lettre, "intitule", e.target.value)
+                              modifierChoix(c.lettre, { intitule: e.target.value })
                             }
                           />
                         </td>
@@ -386,7 +410,7 @@ function Contenu() {
                             aria-label={`Type de la colonne ${c.lettre}`}
                             value={choix[c.lettre]?.type ?? c.type}
                             onChange={(e) =>
-                              void changerType(c.lettre, e.target.value)
+                              void recalculer(c.lettre, { type: e.target.value })
                             }
                           >
                             {TYPES.map((type) => (
@@ -401,7 +425,7 @@ function Contenu() {
                             aria-label={`Rôle de la colonne ${c.lettre}`}
                             value={choix[c.lettre]?.role ?? c.role}
                             onChange={(e) =>
-                              modifier(c.lettre, "role", e.target.value)
+                              void recalculer(c.lettre, { role: e.target.value })
                             }
                           >
                             {ROLES.map((role) => (
@@ -425,6 +449,12 @@ function Contenu() {
                           {profil.alertes.length === 0
                             ? "aucune"
                             : `${profil.alertes.length}`}
+                          {profil.bloquants.length > 0 && (
+                            <>
+                              {" "}
+                              <span className="badge badge-ambigu">bloquant</span>
+                            </>
+                          )}
                         </td>
                         <td>
                           <button
@@ -443,9 +473,9 @@ function Contenu() {
                 </tbody>
               </table>
             </div>
-            <p className={avecAlertes > 0 ? "raison" : "adresse"}>
+            <p className={avecAlertes > 0 ? "bandeau-avertissement" : "adresse"}>
               {avecAlertes > 0
-                ? `${avecAlertes} colonne(s) portent une alerte. Elles ne bloquent pas la validation : lisez-les, puis validez.`
+                ? `${avecAlertes} colonne(s) portent une alerte : lisez-les avant de valider.`
                 : "Aucune alerte sur ces colonnes : la validation peut se faire directement."}
             </p>
             <p className="adresse">
@@ -643,7 +673,32 @@ function Contenu() {
               et rôles ci-dessus. Un conflit bloque la validation et dit quoi
               corriger.
             </p>
-            <button type="button" onClick={() => void valider()}>
+            {blocages.length > 0 ? (
+              <div className="conflits">
+                <p className="raison">
+                  {blocages.length} conflit(s) bloquant(s) : la validation est
+                  impossible tant qu&apos;ils sont là.
+                </p>
+                <ul>
+                  {blocages.map((conflit) => (
+                    <li key={`${conflit.lettre}-${conflit.message}`}>
+                      <strong>Colonne {conflit.lettre}</strong> —{" "}
+                      {conflit.message}.
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="adresse">
+                Aucun conflit bloquant : tous les choix peuvent être tenus par
+                les colonnes.
+              </p>
+            )}
+            <button
+              type="button"
+              disabled={blocages.length > 0 || chargement !== ""}
+              onClick={() => void valider()}
+            >
               Valider le tableau
             </button>
           </section>

@@ -62,12 +62,13 @@ class ChoixColonne(BaseModel):
 
 
 class ProfilDemande(BaseModel):
-    """Demande de recalcul du profil d'une colonne pour un type choisi."""
+    """Demande de recalcul du profil d'une colonne pour un type et un rôle choisis."""
 
     fichier: str
     feuille: str
     colonne: str
     type: str
+    role: str | None = None
     zone: ZoneChoisie | None = None
 
 
@@ -181,13 +182,14 @@ def colonnes(
 
 @app.post("/colonne")
 def colonne_recalculee(demande: ProfilDemande) -> dict:
-    """Profil d'une colonne recalculé pour le type choisi (tâche T1.9)."""
+    """Profil d'une colonne recalculé pour le type et le rôle choisis (T1.9, T1.10)."""
     try:
         return validation.profil_type(
             demande.fichier,
             demande.feuille,
             demande.colonne,
             demande.type,
+            demande.role,
             zone=validation.zone_demandee(
                 demande.zone.model_dump() if demande.zone else None
             ),

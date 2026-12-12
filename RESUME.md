@@ -274,6 +274,7 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 | 12/12/2026 | **Relecture de T1.8 et de la règle d'unicité** : `lecture.valeur` remplace les deux copies de l'accès à une cellule (`validation._case`, `dates._valeur`), et `test_lecture.py` garde les quatre modules ; `profilage` borne aussi les absences écrites par `limite`, donc l'aperçu E3 donne la raison de chaque valeur ; `_choix` construit chaque colonne une seule fois ; le champ `alertes` inutilisé quitte la réponse E3 et l'en-tête s'affiche ; `aria-label` sur les champs. Suite : 197 tests OK, `next build` OK. |
 | 12/12/2026 | **Relecture de T1.9** : `profil_type` refuse une lettre invalide par `None` au lieu d'un indice 0 ; `_table` nomme `imposes` son dictionnaire et passe `type_impose` par mot-clé ; `valider_fichier` construit ce dictionnaire par une boucle lisible ; `_confiance` perd le test redondant sur le type « vide » (`nb_remplies` le couvre) ; la page regroupe ses trois appels dans `lancer` (message d'attente, refus affiché, rien à appliquer si l'appel échoue). Suite : 207 tests OK, `next build` OK. |
 | 12/12/2026 | **T1.10** : règles bloquantes et messages. `validation._bloquants` (type `date` sans date lisible, mesure non numérique, rôle date sur un autre type ; une colonne ignorée ne bloque rien) ; `_colonne` rend `bloquants` et reçoit le rôle ; `profil_type` et `POST /colonne` reçoivent le rôle (rôle inconnu : 400, code `role`) ; `valider_fichier` refuse avant le contrat avec les mêmes phrases ; la page liste les conflits, marque la ligne et désactive le bouton ; bandeau jaune pour les alertes non bloquantes. `DECISIONS.md` §40, 12 tests. Mesure réelle : `PANNES` colonne `B` en `date` → « ne lit aucune date dans 56 valeur(s) remplie(s) » ; colonne `A` en « mesure » → conflit, bouton désactivé ; rôle « ignorée » → validation `valide: true`. Suite : 219 tests OK, `next build` OK, `etat_phase0.py` code 0, kit 0 ligne modifiée. |
+| 12/12/2026 | Commit `6ad78e3` (T1.10, 8 fichiers) poussé ; CI verte (run 48981199117, `head_sha` 6ad78e3, job `tests` success, toutes les étapes OK). Les gabarits `01`, `05` et `06` sont restés hors index. |
 | 12/12/2026 | **T1.9** : recalcul du profil au changement de type. `profilage.profiler_colonne` reçoit `type_impose`, le vocabulaire des types passe dans `profilage.TYPES` (importé par `contrat`), un décimal devient une faute dans une colonne « entier » ; `validation.profil_type` et `POST /colonne` rendent la colonne recalculée ; `valider_fichier` recalcule avant le contrat ; la page remplace la ligne et liste les valeurs fautives avec leur raison. `DECISIONS.md` §39, 7 tests dans `test_validation.py`, 3 dans `test_profilage.py`. Mesure réelle : `PANNES` colonne `A` en « texte » → 56 valeurs fautives, contrat avec la même alerte. Suite : 207 tests OK, `next build` OK, `etat_phase0.py` code 0, kit 0 ligne modifiée. |
 | 12/12/2026 | **Correction de T1.8** (demandée par vous) : le contrat refusait deux `nom` identiques, donc renommer une colonne ne débloquait pas un fichier à deux en-têtes identiques. `contrat.valider_contrat` fait porter l'unicité sur `intitule` et laisse `nom` libre ; la règle de doublon de l'écran E3 est retirée pour n'en garder qu'une. `DECISIONS.md` §38, amendement de §32 et §37. Tests : `test_meme_nom_d_origine_accepte`, `test_intitule_en_double`, `test_renommer_debloque_deux_en_tetes_identiques`. Suite : 196 tests OK. Les 15 classeurs du corpus n'ont aucune collision d'en-tête : la preuve est un classeur fabriqué. |
 | 10/12/2026 | **T1.5, formules sans valeur** : `detecter_classeur` relit le classeur sans `data_only`, `_formules` donne leurs positions ; une ligne qui n'en contient qu'une n'est plus « vide », elle est comptée et nommée (`lignes_formule`), et une colonne de formules n'est pas dite vide (décision 19, §34). 3 tests de plus. Suite : 135 tests OK. Aucun classeur du corpus n'a de formule sans valeur : seule la preuve par tests existe. |
@@ -289,20 +290,12 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 ## 9. Ce qui est modifié et non commité (au 12/12/2026)
 
 ```
- M AGENT.md                        (T1.10 : 219 tests)
- M DECISIONS.md                    (décision 40)
- M RESUME.md
- M backend/app/main.py             (T1.10 : rôle dans POST /colonne)
- M backend/app/validation.py       (T1.10 : _bloquants, rôle imposé, refus avant le contrat)
- M frontend/app/colonnes/page.tsx  (T1.10 : conflits, bouton désactivé, rôle recalculé)
- M frontend/app/globals.css        (T1.10 : ligne bloquée, bandeau jaune)
- M tests/test_validation.py        (T1.10 : 12 tests)
  M tests/verite-terrain/01-titre-et-commentaire.json   (rempli par l'utilisateur)
  M tests/verite-terrain/05-nombres-en-texte.json      (rempli par l'utilisateur)
  M tests/verite-terrain/06-sous-totaux-au-milieu.json (rempli par l'utilisateur)
 ```
 
-T1.1 à T1.9 sont commités et poussés ; la CI est verte. T1.10 est écrit et vérifié, pas encore commité. Voir `git log -1 --oneline` et la page Actions du dépôt.
+T1.1 à T1.10 sont commités et poussés ; la CI est verte. Voir `git log -1 --oneline` et la page Actions du dépôt.
 
 Ces trois fichiers appartiennent à l'utilisateur : ne pas les committer sans demande explicite (`AGENT.md` §3).
 

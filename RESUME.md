@@ -279,6 +279,7 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 | 12/12/2026 | Commit `6ad78e3` (T1.10, 8 fichiers) poussé ; CI verte (run 48981199117, `head_sha` 6ad78e3, job `tests` success, toutes les étapes OK). Les gabarits `01`, `05` et `06` sont restés hors index. |
 | 12/12/2026 | **T1.9** : recalcul du profil au changement de type. `profilage.profiler_colonne` reçoit `type_impose`, le vocabulaire des types passe dans `profilage.TYPES` (importé par `contrat`), un décimal devient une faute dans une colonne « entier » ; `validation.profil_type` et `POST /colonne` rendent la colonne recalculée ; `valider_fichier` recalcule avant le contrat ; la page remplace la ligne et liste les valeurs fautives avec leur raison. `DECISIONS.md` §39, 7 tests dans `test_validation.py`, 3 dans `test_profilage.py`. Mesure réelle : `PANNES` colonne `A` en « texte » → 56 valeurs fautives, contrat avec la même alerte. Suite : 207 tests OK, `next build` OK, `etat_phase0.py` code 0, kit 0 ligne modifiée. |
 | 12/12/2026 | **Correction de T1.8** (demandée par vous) : le contrat refusait deux `nom` identiques, donc renommer une colonne ne débloquait pas un fichier à deux en-têtes identiques. `contrat.valider_contrat` fait porter l'unicité sur `intitule` et laisse `nom` libre ; la règle de doublon de l'écran E3 est retirée pour n'en garder qu'une. `DECISIONS.md` §38, amendement de §32 et §37. Tests : `test_meme_nom_d_origine_accepte`, `test_intitule_en_double`, `test_renommer_debloque_deux_en_tetes_identiques`. Suite : 196 tests OK. Les 15 classeurs du corpus n'ont aucune collision d'en-tête : la preuve est un classeur fabriqué. |
+| 12/12/2026 | **Relecture de T1.10** (demandée par vous) : un type ou un rôle inconnu envoyé hors écran est refusé avec sa lettre de colonne au lieu d'être ignoré en silence (`_erreur_type`, `_erreur_role`, partagées par `profil_type` et `valider_fichier`, refus avant toute lecture) ; `_apercu_valeurs` ne relit plus les cellules ; l'écran E3 calcule le profil une fois par colonne et par rendu, et rétablit le choix d'avant quand le serveur refuse ; `_zone` partage la lecture de la zone entre les deux routes. Sortie comparée à la version du commit précédent sur `PANNES.xlsx` : identique (table lue, 8 validations, 6 recalculs), sauf le message voulu d'un type inconnu. Amendement de `DECISIONS.md` §40. Suite : 219 tests OK, `next build` OK, `etat_phase0.py` code 0. Commit `49d1c45` (5 fichiers), pas poussé. L'API a été relancée : `POST /colonne` avec le type `pourcentage` rend 400 « « pourcentage » n'est pas un type connu (…) » et un rôle inconnu rend 400 code `role`. La page n'a pas été revue à l'écran après ce changement. |
 | 10/12/2026 | **T1.5, formules sans valeur** : `detecter_classeur` relit le classeur sans `data_only`, `_formules` donne leurs positions ; une ligne qui n'en contient qu'une n'est plus « vide », elle est comptée et nommée (`lignes_formule`), et une colonne de formules n'est pas dite vide (décision 19, §34). 3 tests de plus. Suite : 135 tests OK. Aucun classeur du corpus n'a de formule sans valeur : seule la preuve par tests existe. |
 
 ## 8. Prochaine action
@@ -292,16 +293,12 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 ## 9. Ce qui est modifié et non commité (au 12/12/2026)
 
 ```
- M DECISIONS.md                    (relecture T1.10 : amendement de §40)
- M backend/app/main.py             (relecture T1.10 : une seule lecture de la zone corrigée)
- M backend/app/validation.py       (relecture T1.10 : type ou rôle inconnu refusé, aperçu sans relecture)
- M frontend/app/colonnes/page.tsx  (relecture T1.10 : profil calculé une fois, choix rétabli si refus)
  M tests/verite-terrain/01-titre-et-commentaire.json   (rempli par l'utilisateur)
  M tests/verite-terrain/05-nombres-en-texte.json      (rempli par l'utilisateur)
  M tests/verite-terrain/06-sous-totaux-au-milieu.json (rempli par l'utilisateur)
 ```
 
-T1.1 à T1.10 sont commités et poussés ; la CI est verte. La relecture de T1.10 est écrite et vérifiée, pas encore commitée. Voir `git log -1 --oneline` et la page Actions du dépôt.
+T1.1 à T1.10 sont commités et poussés ; la CI est verte. La relecture de T1.10 est commitée en local, pas encore poussée. Voir `git log -1 --oneline` et la page Actions du dépôt.
 
 Ces trois fichiers appartiennent à l'utilisateur : ne pas les committer sans demande explicite (`AGENT.md` §3).
 

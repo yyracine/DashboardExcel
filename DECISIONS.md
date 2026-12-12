@@ -873,6 +873,12 @@ La spécification demande deux choses que l'écran E3 ne faisait pas : le bouton
 - Le rôle `identifiant` de la spécification (§4) n'existe pas encore : `ROLES` reste `date`, `dimension`, `mesure`, `ignorée`. Ajouter un rôle demandera une décision et un test.
 - La page n'a pas de test automatique (comme le reste de l'interface) : les conflits ont été vérifiés à la main sur `PANNES.xlsx` (voir `RESUME.md` §5 decies).
 
+**Amendement (relecture du 12/12/2026)**
+
+- Un **type ou un rôle inconnu** envoyé à `POST /colonnes` est refusé avec la lettre de la colonne : « colonne C : « pourcentage » n'est pas un type connu (…) ». Avant, la valeur inconnue était écartée sans un mot et la proposition du fichier servait à sa place : une correction silencieuse, contraire à la règle de fond. La phrase d'un type ou d'un rôle inconnu vit dans une seule fonction (`_erreur_type`, `_erreur_role`), partagée par `profil_type` et `valider_fichier`. Le contrat garde la même règle de son côté (`contrat.colonnes[2].type`) pour une requête qui arrive sans l'écran.
+- L'écran calcule le **profil affiché une fois par colonne et par rendu**, au lieu de trois fois. Si le **recalcul échoue**, le choix d'avant revient : un choix que le serveur n'a pas calculé ne reste pas affiché avec le profil d'un autre type.
+- Le serveur ne relit plus une cellule deux fois pour l'aperçu : les valeurs lues pour le profil servent l'aperçu, dans le même ordre.
+
 **Vérifier**
 
 ```

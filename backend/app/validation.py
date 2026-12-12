@@ -71,6 +71,21 @@ ROLE_PAR_TYPE = {
 NB_VALEURS = 20
 
 
+def _erreur_type(valeur: str) -> str:
+    """Phrase d'un type inconnu : la même partout, donc une seule ici."""
+    return f"« {valeur} » n'est pas un type connu ({', '.join(TYPES)})"
+
+
+def _erreur_role(valeur: str) -> str:
+    """Phrase d'un rôle inconnu, la même partout."""
+    return f"« {valeur} » n'est pas un rôle connu ({', '.join(ROLES)})"
+
+
+def _lettre(entree: dict) -> str:
+    """Lettre de colonne d'un choix de l'écran, en majuscules."""
+    return str(entree.get("lettre") or "").strip().upper()
+
+
 # --------------------------------------------------------------------------
 # Lecture de la feuille : une seule lecture, celle de l'écran E2
 # --------------------------------------------------------------------------
@@ -153,7 +168,9 @@ def _confiance(intitule: str, profil: dict, questions: list) -> str:
     return FIABLE
 
 
-def _bloquants(type_retenu: str, role: str, faits: dict, remplies: int) -> list[str]:
+def _bloquants(
+    type_retenu: str, role: str, dates_lues: int, remplies: int
+) -> list[str]:
     """Conflits qui empêchent la validation, avec la correction attendue.
 
     Un conflit est un choix que la colonne ne peut pas tenir : le type « date »
@@ -167,7 +184,7 @@ def _bloquants(type_retenu: str, role: str, faits: dict, remplies: int) -> list[
     if role == "ignorée":
         return []
     bloquants: list[str] = []
-    if type_retenu == "date" and faits["dates_reelles"] + faits["dates_texte"] == 0:
+    if type_retenu == "date" and dates_lues == 0:
         bloquants.append(
             f"le type « date » ne lit aucune date dans {remplies} valeur(s) "
             "remplie(s) : choisissez un autre type, ou corrigez la colonne"
@@ -186,14 +203,12 @@ def _bloquants(type_retenu: str, role: str, faits: dict, remplies: int) -> list[
 
 
 def _apercu_valeurs(
-    grille: Sequence[Sequence[object]],
-    colonne: int,
-    numeros: Sequence[int],
-    profil: dict,
+    valeurs: Sequence[object], numeros: Sequence[int], profil: dict
 ) -> list[dict]:
     """Valeurs de la colonne, bornées, avec la raison des valeurs fautives.
 
-    La raison vient du profil : une valeur fautive n'est jamais reformatée ni
+    `valeurs` arrive dans l'ordre de `numeros` : la grille n'est pas relue. La
+    raison vient du profil : une valeur fautive n'est jamais reformatée ni
     corrigée, elle est affichée telle quelle avec ce qui cloche.
     """
     raisons = {faute["ligne"]: faute["raison"] for faute in profil["valeurs_fautives"]}
@@ -201,12 +216,8 @@ def _apercu_valeurs(
         {absence["ligne"]: "absence écrite" for absence in profil["absences_ecrites"]}
     )
     return [
-        {
-            "ligne": numero,
-            "valeur": texte(valeur(grille, numero, colonne)),
-            "raison": raisons.get(numero),
-        }
-        for numero in numeros[:NB_VALEURS]
+        {"ligne": numero, "valeur": texte(contenu), "raison": raisons.get(numero)}
+        for numero, contenu in zip(numeros[:NB_VALEURS], valeurs)
     ]
 
 
@@ -273,11 +284,14 @@ def _colonne(
         "nb_lignes": profil["nb_lignes"],
         "fautives_total": profil["fautives_total"],
         "bloquants": _bloquants(
-            type_retenu, role, faits, profil["nb_remplies"]
+            type_retenu,
+            role,
+            faits["dates_reelles"] + faits["dates_texte"],
+            profil["nb_remplies"],
         ),
         "alertes": alertes,
         "dates": dates,
-        "valeurs": _apercu_valeurs(grille, colonne, numeros, profil),
+        "valeurs": _apercu_valeurs(valeurs, numeros, profil),
         "valeurs_totales": len(numeros),
     }
 
@@ -387,15 +401,9 @@ def profil_type(
     type ou un rôle inconnu, une lettre hors zone, est refusé, jamais deviné.
     """
     if type_impose not in TYPES:
-        raise FichierRefuse(
-            "type",
-            f"« {type_impose} » n'est pas un type connu ({', '.join(TYPES)})",
-        )
+        raise FichierRefuse("type", _erreur_type(type_impose))
     if role is not None and role not in ROLES:
-        raise FichierRefuse(
-            "role",
-            f"« {role} » n'est pas un rôle connu ({', '.join(ROLES)})",
-        )
+        raise FichierRefuse("role", _erreur_role(role))
     lecture = _lecture(fichier, feuille, zone, dossier)
     lettre = str(colonne or "").strip().upper()
     try:
@@ -434,7 +442,7 @@ def _choix(propose: dict, colonnes: Sequence[dict] | None) -> tuple[dict, list[s
     problemes: list[str] = []
     demandes: dict[str, dict] = {}
     for entree in colonnes or []:
-        lettre = str(entree.get("lettre") or "").strip().upper()
+        lettre = _lettre(entree)
         if lettre not in propose:
             problemes.append(f"colonne {lettre or '?'} : absente du fichier")
             continue
@@ -480,21 +488,31 @@ def valider_fichier(
     """
     # Un type choisi change les fautes : le profil est recalculé avant le
     # contrat, pour que ses alertes décrivent le type retenu (tâche T1.9). Un
-    # type inconnu n'est pas imposé : le contrat le refuse avec son message.
+    # type ou un rôle inconnu est refusé, jamais remplacé en silence par la
+    # proposition du fichier.
     imposes: dict[str, dict] = {}
+    problemes_choix: list[str] = []
     for entree in colonnes or []:
-        lettre = str(entree.get("lettre") or "").strip().upper()
+        lettre = _lettre(entree)
         if not lettre:
             continue
         choisie: dict[str, str] = {}
-        if entree.get("type") in TYPES:
-            choisie["type"] = entree["type"]
-        if entree.get("role") in ROLES:
-            choisie["role"] = entree["role"]
+        for champ, connus, message in (
+            ("type", TYPES, _erreur_type),
+            ("role", ROLES, _erreur_role),
+        ):
+            choisie_valeur = entree.get(champ)
+            if not choisie_valeur:
+                continue
+            if choisie_valeur in connus:
+                choisie[champ] = choisie_valeur
+            else:
+                problemes_choix.append(f"colonne {lettre} : {message(choisie_valeur)}")
         imposes[lettre] = choisie
-    table = _table(
-        fichier, feuille, _lecture(fichier, feuille, zone, dossier), imposes
-    )
+    if problemes_choix:
+        return {"valide": False, "contrat": None, "problemes": problemes_choix}
+    lecture = _lecture(fichier, feuille, zone, dossier)
+    table = _table(fichier, feuille, lecture, imposes)
     # Un conflit bloquant est refusé ici aussi : l'écran désactive son bouton,
     # mais le serveur ne dépend pas de l'écran (tâche T1.10).
     blocages = [

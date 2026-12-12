@@ -208,6 +208,8 @@ Mesure sur `PANNES.xlsx` : colonne `A` en rôle « mesure » → un conflit (« 
 
 Limites : un classeur dont toutes les colonnes sont ignorées se valide ; le rôle `identifiant` de la spécification n'existe pas encore ; la page n'a pas de test automatique.
 
+**Relecture du 12/12/2026** : un type ou un rôle inconnu envoyé à `POST /colonnes` est refusé avec sa lettre de colonne, au lieu d'être ignoré en silence (amendement de §40) ; l'aperçu ne relit plus chaque cellule ; la page calcule le profil affiché une fois par colonne et rétablit le choix d'avant quand le recalcul échoue. Sortie comparée à la version du commit précédent sur `PANNES.xlsx` : identique pour la table lue, huit validations et six recalculs. Suite : 219 tests OK, `next build` OK, `etat_phase0.py` code 0. La page n'a pas été revue à l'écran après ce changement.
+
 ## 6. Les décisions, en bref
 
 Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le travail quotidien :
@@ -290,12 +292,16 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 ## 9. Ce qui est modifié et non commité (au 12/12/2026)
 
 ```
+ M DECISIONS.md                    (relecture T1.10 : amendement de §40)
+ M backend/app/main.py             (relecture T1.10 : une seule lecture de la zone corrigée)
+ M backend/app/validation.py       (relecture T1.10 : type ou rôle inconnu refusé, aperçu sans relecture)
+ M frontend/app/colonnes/page.tsx  (relecture T1.10 : profil calculé une fois, choix rétabli si refus)
  M tests/verite-terrain/01-titre-et-commentaire.json   (rempli par l'utilisateur)
  M tests/verite-terrain/05-nombres-en-texte.json      (rempli par l'utilisateur)
  M tests/verite-terrain/06-sous-totaux-au-milieu.json (rempli par l'utilisateur)
 ```
 
-T1.1 à T1.10 sont commités et poussés ; la CI est verte. Voir `git log -1 --oneline` et la page Actions du dépôt.
+T1.1 à T1.10 sont commités et poussés ; la CI est verte. La relecture de T1.10 est écrite et vérifiée, pas encore commitée. Voir `git log -1 --oneline` et la page Actions du dépôt.
 
 Ces trois fichiers appartiennent à l'utilisateur : ne pas les committer sans demande explicite (`AGENT.md` §3).
 

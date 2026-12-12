@@ -184,15 +184,19 @@ function Contenu() {
       : colonne;
   }
 
-  const base = table?.colonnes.find((c) => c.lettre === selection) ?? null;
-  const colonne = base ? profilDe(base) : null;
+  /** Chaque colonne avec le profil affiché, calculé une fois par rendu. */
+  const vues = (table?.colonnes ?? []).map((c) => ({
+    base: c,
+    profil: profilDe(c),
+  }));
+  const vue = vues.find((v) => v.base.lettre === selection) ?? null;
+  const base = vue?.base ?? null;
+  const colonne = vue?.profil ?? null;
 
   /** Conflits bloquants du choix affiché, colonne par colonne (T1.10). */
-  const blocages = table
-    ? table.colonnes.flatMap((c) =>
-        profilDe(c).bloquants.map((message) => ({ lettre: c.lettre, message })),
-      )
-    : [];
+  const blocages = vues.flatMap(({ base: c, profil }) =>
+    profil.bloquants.map((message) => ({ lettre: c.lettre, message })),
+  );
 
   function modifierChoix(lettre: string, changement: Partial<Choix>) {
     setChoix((actuel) => ({
@@ -237,11 +241,14 @@ function Contenu() {
   /** Change un choix et demande le profil recalculé pour ce choix (T1.9, T1.10).
    *
    * Le type et le rôle partent ensemble : les fautes et les conflits affichés
-   * décrivent exactement le choix visible à l'écran.
+   * décrivent exactement le choix visible à l'écran. Si le serveur refuse, le
+   * choix d'avant revient : un choix que le serveur n'a pas calculé ne reste
+   * pas affiché avec le profil d'un autre.
    */
   async function recalculer(lettre: string, changement: Partial<Choix>) {
+    const avant = choix[lettre];
     modifierChoix(lettre, changement);
-    const { type, role } = { ...choix[lettre], ...changement };
+    const { type, role } = { ...avant, ...changement };
     const profil = await lancer(
       `recalcul du profil de la colonne ${lettre}`,
       () =>
@@ -260,7 +267,9 @@ function Contenu() {
     );
     if (profil) {
       setProfils((actuel) => ({ ...actuel, [lettre]: profil }));
+      return;
     }
+    setChoix((actuel) => ({ ...actuel, [lettre]: avant }));
   }
 
   async function valider() {
@@ -310,9 +319,7 @@ function Contenu() {
     }
   }
 
-  const avecAlertes = table
-    ? table.colonnes.filter((c) => profilDe(c).alertes.length > 0).length
-    : 0;
+  const avecAlertes = vues.filter(({ profil }) => profil.alertes.length > 0).length;
 
   return (
     <main>
@@ -385,8 +392,7 @@ function Contenu() {
                   </tr>
                 </thead>
                 <tbody>
-                  {table.colonnes.map((c) => {
-                    const profil = profilDe(c);
+                  {vues.map(({ base: c, profil }) => {
                     return (
                       <tr
                         key={c.lettre}
@@ -720,8 +726,8 @@ function Contenu() {
                   Corrigez ces points, puis validez de nouveau :
                 </p>
                 <ul>
-                  {validation.problemes.map((probleme) => (
-                    <li key={probleme}>{probleme}</li>
+                  {validation.problemes.map((probleme, index) => (
+                    <li key={`${probleme}-${index}`}>{probleme}</li>
                   ))}
                 </ul>
               </section>

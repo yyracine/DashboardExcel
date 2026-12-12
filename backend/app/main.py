@@ -103,6 +103,11 @@ def _reponse_refus(erreur: FichierRefuse) -> JSONResponse:
     )
 
 
+def _zone(zone: ZoneChoisie | None) -> dict | None:
+    """Zone corrigée d'une demande ; un refus nommé si les cinq nombres manquent."""
+    return validation.zone_demandee(zone.model_dump() if zone else None)
+
+
 @app.get("/health")
 def health() -> dict:
     """Point de contrôle : le serveur répond et dit quelle version il exécute.
@@ -190,9 +195,7 @@ def colonne_recalculee(demande: ProfilDemande) -> dict:
             demande.colonne,
             demande.type,
             demande.role,
-            zone=validation.zone_demandee(
-                demande.zone.model_dump() if demande.zone else None
-            ),
+            zone=_zone(demande.zone),
         )
     except FichierRefuse as erreur:
         return _reponse_refus(erreur)
@@ -207,9 +210,7 @@ def colonnes_validees(choix: ValidationColonnes) -> dict:
             choix.feuille,
             colonnes=[c.model_dump() for c in choix.colonnes or []],
             lignes_exclues=choix.lignes_exclues,
-            zone=validation.zone_demandee(
-                choix.zone.model_dump() if choix.zone else None
-            ),
+            zone=_zone(choix.zone),
         )
     except FichierRefuse as erreur:
         return _reponse_refus(erreur)

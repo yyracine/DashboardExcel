@@ -20,6 +20,9 @@ Règle tenue ici : **rien n'est inventé et rien n'est corrigé**.
 - La sauvegarde valide d'abord, n'écrase jamais un contrat existant et écrit
   par fichier temporaire : un fichier à moitié écrit ne peut pas être pris
   pour un contrat valide.
+- L'historique (tâche T1.11) garde chaque validation : un dossier par dataset
+  (fichier et feuille), une version numérotée par contrat, jamais réécrite. Un
+  contrat identique au dernier n'ouvre pas de version de plus.
 
 Le vocabulaire est en français, comme le reste du produit : les types sont
 ceux du profilage (`entier`, `décimal`, `date`, `texte`, `booléen`, `mixte`) ;
@@ -281,6 +284,11 @@ def construire_contrat(
 # Sauvegarde et relecture
 # --------------------------------------------------------------------------
 
+def _nom_sur(texte: str) -> str:
+    """Nom de fichier ou de dossier lisible : casse, accents et ponctuation ne comptent pas."""
+    return re.sub(r"[^a-z0-9]+", "-", normaliser(texte)).strip("-")
+
+
 def nom_fichier_contrat(contrat: dict) -> str:
     """Nom de fichier déduit du contrat : fichier source et date de création.
 
@@ -288,8 +296,7 @@ def nom_fichier_contrat(contrat: dict) -> str:
     contrat visent le même fichier, et la seconde est refusée au lieu
     d'écraser la première.
     """
-    base = Path(str(contrat["source"]["fichier"]).strip()).stem
-    base = re.sub(r"[^a-z0-9]+", "-", normaliser(base)).strip("-") or "dataset"
+    base = _nom_sur(Path(str(contrat["source"]["fichier"]).strip()).stem) or "dataset"
     horodatage = re.sub(r"[^0-9]", "", str(contrat["cree_le"]))
     return f"{base}-{horodatage}.json"
 
@@ -316,6 +323,16 @@ def enregistrer_contrat(
         raise EnregistrementRefuse(
             f"le fichier {chemin.name} existe déjà : aucun contrat n'est écrasé"
         )
+    _ecrire(contrat, chemin)
+    return chemin
+
+
+def _ecrire(contrat: dict, chemin: Path) -> None:
+    """Écrit le contrat par fichier temporaire puis renommage.
+
+    Le contrat est déjà validé par l'appelant. Un demi-fichier ne peut pas
+    rester derrière une panne : le temporaire est retiré dans tous les cas.
+    """
     chemin.parent.mkdir(parents=True, exist_ok=True)
     contenu = json.dumps(contrat, ensure_ascii=False, indent=2) + "\n"
     temporaire = chemin.with_name(chemin.name + ".tmp")
@@ -325,7 +342,6 @@ def enregistrer_contrat(
     finally:
         if temporaire.exists():
             temporaire.unlink()
-    return chemin
 
 
 def charger_contrat(chemin: str | Path) -> dict:
@@ -347,3 +363,172 @@ def charger_contrat(chemin: str | Path) -> dict:
     if problemes:
         raise ContratInvalide(problemes)
     return contenu
+
+
+# --------------------------------------------------------------------------
+# Historique : une version par validation, jamais réécrite (tâche T1.11)
+# --------------------------------------------------------------------------
+
+RE_VERSION = re.compile(r"^v([1-9][0-9]*)\.json$")
+
+
+def nom_dossier_contrat(fichier: str, feuille: str) -> str:
+    """Dossier d'un dataset : le fichier et la feuille, tous deux nécessaires.
+
+    Deux feuilles du même classeur sont deux datasets : sans le nom de la
+    feuille, leurs contrats se mélangeraient dans un même historique.
+    """
+    base = _nom_sur(Path(str(fichier).strip()).stem) or "dataset"
+    onglet = _nom_sur(str(feuille))
+    return f"{base}-{onglet}" if onglet else base
+
+
+def _dossier_versions(
+    fichier: str, feuille: str, racine: str | Path | None = None
+) -> Path:
+    racine = Path(racine) if racine is not None else config.CONTRATS_DIR
+    return racine / nom_dossier_contrat(fichier, feuille)
+
+
+def _numeros(dossier: Path) -> list[int]:
+    """Versions présentes, dans l'ordre. Un fichier au nom inattendu est ignoré."""
+    if not dossier.is_dir():
+        return []
+    numeros = []
+    for chemin in dossier.iterdir():
+        trouve = RE_VERSION.match(chemin.name)
+        if trouve:
+            numeros.append(int(trouve.group(1)))
+    return sorted(numeros)
+
+
+def _sans_date(contrat: dict) -> dict:
+    """Contrat sans `cree_le` : deux validations identiques ne diffèrent que par lui."""
+    return {cle: valeur for cle, valeur in contrat.items() if cle != "cree_le"}
+
+
+def enregistrer_version(
+    contrat: dict, dossier: str | Path | None = None
+) -> dict:
+    """Ajoute une version au contrat d'un dataset. Rend `version`, `nouvelle`, `fichier`.
+
+    - le contrat est validé d'abord : un contrat invalide n'écrit rien ;
+    - un contrat identique au dernier (à `cree_le` près) ne crée pas de
+      version : `nouvelle` vaut `False` et le fichier existant est rendu ;
+    - un dossier qui porte déjà un autre dataset est refusé
+      (`EnregistrementRefuse`) : deux historiques ne se mélangent pas ;
+    - sinon la version suivante est écrite, et aucune version n'est réécrite.
+    """
+    problemes = valider_contrat(contrat)
+    if problemes:
+        raise ContratInvalide(problemes)
+    source = contrat["source"]
+    dossier = _dossier_versions(source["fichier"], source["feuille"], dossier)
+    numeros = _numeros(dossier)
+    derniere = None
+    if numeros:
+        # Une dernière version illisible n'empêche pas d'en écrire une de plus :
+        # elle est listée avec son problème, et rien n'est réécrit.
+        try:
+            derniere = charger_contrat(dossier / f"v{numeros[-1]}.json")
+        except ContratInvalide:
+            derniere = None
+    if derniere is not None:
+        # Deux datasets dont les noms se normalisent pareil viseraient le même
+        # dossier : écrire ici mélangerait deux historiques. On refuse.
+        if (
+            derniere["source"]["fichier"],
+            derniere["source"]["feuille"],
+        ) != (source["fichier"], source["feuille"]):
+            raise EnregistrementRefuse(
+                "le dossier des contrats de ce dataset contient déjà un autre "
+                "dataset (même nom de dossier) : renommez le fichier ou la feuille"
+            )
+        if _sans_date(derniere) == _sans_date(contrat):
+            return {
+                "version": numeros[-1],
+                "nouvelle": False,
+                "fichier": f"v{numeros[-1]}.json",
+            }
+    version = (numeros[-1] if numeros else 0) + 1
+    # Une version déjà présente n'est jamais réécrite, même si le dossier a
+    # changé entre la lecture et l'écriture.
+    while (dossier / f"v{version}.json").exists():
+        version += 1
+    _ecrire(contrat, dossier / f"v{version}.json")
+    return {"version": version, "nouvelle": True, "fichier": f"v{version}.json"}
+
+
+def lister_versions(
+    fichier: str, feuille: str, dossier: str | Path | None = None
+) -> list[dict]:
+    """Versions enregistrées d'un dataset, de la plus ancienne à la plus récente.
+
+    Une version illisible est listée avec son problème, jamais passée sous
+    silence : un historique incomplet doit se voir.
+    """
+    dossier = _dossier_versions(fichier, feuille, dossier)
+    entrees = []
+    for numero in _numeros(dossier):
+        try:
+            contrat = charger_contrat(dossier / f"v{numero}.json")
+        except ContratInvalide as erreur:
+            entrees.append(
+                {
+                    "version": numero,
+                    "cree_le": None,
+                    "colonnes": None,
+                    "lignes_exclues": None,
+                    "probleme": " ; ".join(erreur.problemes),
+                }
+            )
+            continue
+        entrees.append(
+            {
+                "version": numero,
+                "cree_le": contrat["cree_le"],
+                "colonnes": len(contrat["colonnes"]),
+                "lignes_exclues": len(contrat["lignes_exclues"]),
+                "probleme": None,
+            }
+        )
+    return entrees
+
+
+def charger_version(
+    fichier: str,
+    feuille: str,
+    version: int | None = None,
+    dossier: str | Path | None = None,
+) -> dict:
+    """Contrat d'une version enregistrée. Sans numéro, la dernière.
+
+    Le contrat relu doit décrire le dataset demandé : un dossier dont le nom
+    se ressemble ne suffit pas à prouver que le contenu est le bon.
+    """
+    dossier = _dossier_versions(fichier, feuille, dossier)
+    numeros = _numeros(dossier)
+    if not numeros:
+        raise ContratInvalide(["historique : aucun contrat enregistré pour ce dataset"])
+    if version is None:
+        numero = numeros[-1]
+    elif isinstance(version, int) and not isinstance(version, bool):
+        numero = version
+    else:
+        raise ContratInvalide(["historique : un numéro de version entier est attendu"])
+    if numero not in numeros:
+        raise ContratInvalide(
+            [
+                f"historique : la version {numero} n'existe pas "
+                f"(versions enregistrées : {', '.join(str(n) for n in numeros)})"
+            ]
+        )
+    contrat = charger_contrat(dossier / f"v{numero}.json")
+    if (
+        contrat["source"]["fichier"] != fichier
+        or contrat["source"]["feuille"] != feuille
+    ):
+        raise ContratInvalide(
+            ["historique : ce contrat décrit un autre fichier ou une autre feuille"]
+        )
+    return contrat

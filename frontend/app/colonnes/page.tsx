@@ -8,8 +8,12 @@
  * affichée telle quelle avec sa raison.
  *
  * La question des dates (tâche T1.7) se pose ici, une colonne à la fois : la
- * réponse est appliquée par `POST /dates`, et rien n'est enregistré tant que le
- * contrat de dataset n'est pas sauvegardé (tâche T1.11).
+ * réponse est appliquée par `POST /dates`, et elle n'est pas encore gardée
+ * dans le contrat.
+ *
+ * Valider enregistre le contrat (tâche T1.11) : le serveur lui donne un numéro
+ * de version, et l'écran affiche ce numéro avec l'historique du dataset. Un
+ * contrat identique au dernier ne crée pas de version de plus.
  *
  * Changer un type (tâche T1.9) demande au serveur le profil recalculé de cette
  * colonne : les valeurs qui ne passent pas le type choisi arrivent avec leur
@@ -89,10 +93,20 @@ type Table = {
   lignes_exclues: { ligne: number; raison: string }[];
 };
 type Choix = { intitule: string; type: string; role: string };
+type Enregistrement = { version: number; nouvelle: boolean; fichier: string };
 type Validation = {
   valide: boolean;
   contrat: Record<string, unknown> | null;
   problemes: string[];
+  enregistrement?: Enregistrement;
+  versions?: Version[];
+};
+type Version = {
+  version: number;
+  cree_le: string | null;
+  colonnes: number | null;
+  lignes_exclues: number | null;
+  probleme: string | null;
 };
 type Application = {
   colonne: string;
@@ -320,6 +334,7 @@ function Contenu() {
   }
 
   const avecAlertes = vues.filter(({ profil }) => profil.alertes.length > 0).length;
+  const versions = validation?.versions ?? [];
 
   return (
     <main>
@@ -645,8 +660,8 @@ function Contenu() {
                     </ul>
                   )}
                   <p className="adresse">
-                    Cette réponse n&apos;est pas encore enregistrée : le contrat
-                    de dataset la gardera avec la tâche T1.11.
+                    Cette réponse n&apos;est pas encore gardée : le contrat de
+                    dataset ne la contient pas encore.
                   </p>
                 </div>
               )}
@@ -713,10 +728,34 @@ function Contenu() {
             (validation.valide ? (
               <section className="carte carte-ok">
                 <h2>Contrat prêt</h2>
-                <p>
-                  Le contrat de dataset est valide. Il n&apos;est pas encore
-                  enregistré : c&apos;est la tâche T1.11.
-                </p>
+                {validation.enregistrement ? (
+                  <p>
+                    Le contrat de dataset est valide et enregistré en version{" "}
+                    <strong>{validation.enregistrement.version}</strong>.
+                    {validation.enregistrement.nouvelle
+                      ? ""
+                      : " Cette version existait déjà : rien n'a été réécrit."}
+                  </p>
+                ) : (
+                  <p>Le contrat de dataset est valide.</p>
+                )}
+                {versions.length > 0 && (
+                  <>
+                    <h3>Versions enregistrées</h3>
+                    <ul>
+                      {versions.map((v) => (
+                        <li key={v.version}>
+                          version {v.version}
+                          {v.cree_le ? ` — ${v.cree_le}` : ""}
+                          {v.colonnes === null
+                            ? " — fichier illisible"
+                            : ` — ${v.colonnes} colonne(s), ${v.lignes_exclues} ligne(s) exclue(s)`}
+                          {v.probleme ? ` — ${v.probleme}` : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
                 <pre>{JSON.stringify(validation.contrat, null, 2)}</pre>
               </section>
             ) : (

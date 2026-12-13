@@ -26,8 +26,9 @@ Trois règles tenues :
 - **le profil décrit les lignes de données** : les lignes écartées sont
   listées à part, et le profil se calcule sans elles.
 
-La validation n'écrit aucun fichier : l'enregistrement du contrat est la tâche
-T1.11, l'exclusion de lignes par vous la tâche T1.12.
+La validation n'écrit aucun fichier : c'est la route `POST /colonnes` qui
+enregistre le contrat obtenu dans l'historique (tâche T1.11). L'exclusion de
+lignes par vous est la tâche T1.12.
 
 Usage :
 
@@ -484,7 +485,8 @@ def valider_fichier(
 
     Rend `valide: False` et la liste des problèmes quand le contrat refuse :
     un refus est une réponse normale de la validation, pas une panne. Aucun
-    fichier n'est écrit : l'enregistrement est la tâche T1.11.
+    fichier n'est écrit ici : la route `POST /colonnes` enregistre le contrat
+    valide (tâche T1.11).
     """
     # Un type choisi change les fautes : le profil est recalculé avant le
     # contrat, pour que ses alertes décrivent le type retenu (tâche T1.9). Un

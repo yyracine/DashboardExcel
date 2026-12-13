@@ -948,3 +948,47 @@ La décision 41 a laissé les dix classeurs fabriqués sans gabarit : la mesure 
 - Le code 0 ne dit pas que la détection est bonne sur de vrais fichiers : il dit qu'elle est d'accord avec la construction de dix fichiers que j'ai écrits. La décision 16 reste non atteinte (5/15 fichiers réels) et les quatre gabarits réels restent vides.
 - Un gabarit écrit d'après un script ne peut pas révéler un piège que le script n'a pas voulu : il vérifie que le détecteur lit ce qui a été écrit, il ne remplace pas votre lecture d'un classeur réel.
 - Si un classeur fabriqué change, son gabarit doit changer dans le même geste : `_source` dit où regarder, et la mesure signalera l'écart.
+
+## 43. Le contrat s'enregistre en versions numérotées, dans un dossier par dataset
+
+La décision 32 a posé la sauvegarde d'un contrat : un fichier JSON, jamais écrasé, nommé d'après le contrat. La spécification (§6.1, F4) demande plus : « à la validation, le contrat de dataset est figé et versionné », et le critère A7 veut qu'une validation réussie **enregistre** le contrat. Jusqu'ici, `POST /colonnes` construisait le contrat et ne l'écrivait pas.
+
+**Options**
+
+| Option | Conséquence |
+|---|---|
+| Garder un seul fichier par contrat, horodaté (décision 32) | Rien à changer, mais deux validations du même dataset donnent deux fichiers sans ordre lisible, et aucune version ne se compare à une autre. |
+| Un dossier par dataset, un fichier `v1.json`, `v2.json`… | L'ordre est le nom, aucune version n'est réécrite, l'historique se lit sans index à tenir à jour. |
+| Une base SQLite | Des requêtes, mais une dépendance de plus et un fichier opaque là où un JSON se relit à la main. |
+
+**Décision** : un dossier par dataset, une version numérotée par contrat.
+
+- Le dossier est `contrats/<fichier>-<feuille>/`, par exemple `contrats/pannes-pannes/`. Le nom de la feuille est nécessaire : deux feuilles du même classeur sont deux datasets, et sans elle leurs contrats se mélangeraient.
+- Chaque contrat est écrit dans `vN.json`, N à partir de 1. La version suivante est `max(N) + 1` : un numéro n'est jamais réutilisé, une version n'est jamais réécrite.
+- **Un contrat identique au dernier n'ouvre pas de version.** La comparaison ignore `cree_le` : deux validations des mêmes choix ne diffèrent que par l'heure. La réponse porte alors `nouvelle: false` et la version existante. Sans cette règle, chaque clic sur *Valider le tableau* remplirait l'historique d'une copie.
+- Le schéma du contrat ne change pas : `version` reste 1. Ajouter une clé pour l'historique aurait obligé à refuser tous les contrats déjà écrits, pour une information qui vit dans le nom du fichier.
+- `POST /colonnes` enregistre le contrat quand il est valide, et rend `enregistrement: {version, nouvelle, fichier}` puis `versions`, l'historique du dataset : numéro, `cree_le`, nombre de colonnes, nombre de lignes exclues. L'écran n'a donc pas à redemander l'historique, et aucun chemin de la machine ne sort (décision 21).
+- Un refus n'écrit rien. Une panne d'écriture rend 500, code `enregistrement`, avec une phrase en français ; un dossier déjà occupé par un autre dataset rend 409, même code.
+- Une version illisible est **listée avec son problème** (`probleme`), jamais sautée : un historique incomplet doit se voir. Si c'est la dernière, elle n'empêche pas d'écrire la suivante : elle n'est pas réécrite, et la comparaison est simplement sautée.
+- `charger_version(fichier, feuille, version=None)` relit une version, la dernière par défaut, et vérifie que le contrat décrit bien le dataset demandé : un nom de dossier qui se ressemble ne prouve rien. `enregistrer_version` refuse d'écrire dans un dossier qui porte déjà un autre dataset (409) : deux historiques ne se mélangent pas en silence.
+- Une version déjà présente n'est jamais réécrite : avant d'écrire, le numéro avance tant que le fichier existe.
+- L'écran E3 affiche le numéro enregistré, dit quand la version existait déjà, et liste l'historique du dataset.
+- `enregistrer_contrat` (décision 32) reste : il sert à écrire un contrat seul, à un chemin choisi. L'historique est un second usage, pas un remplacement.
+
+**Conséquences assumées**
+
+- **La réponse aux dates n'est toujours pas gardée.** Elle vit dans la page et s'applique à l'aperçu. La mettre dans le contrat demande une clé de plus, donc une version 2 du schéma et le refus des contrats version 1 : c'est une décision à prendre, pas un ajout silencieux. Le reste de T1.11 est fait ; ce point reste ouvert et l'écran le dit.
+- Aucune route de retour arrière : `charger_version` sait relire une version, mais l'écran ne propose pas encore de la reprendre. Le versionnement existe, la reprise viendra avec un besoin réel.
+- Le dossier `contrats/` reste ignoré par Git : un contrat décrit un fichier local et une validation locale.
+- Deux datasets dont les noms se normalisent pareil (`a-b` + `c` et `a` + `b-c`) viseraient le même dossier : le second enregistrement est refusé (409) avec une phrase qui demande de renommer le fichier ou la feuille. Aucun cas réel ne s'est présenté.
+
+**Vérifier**
+
+```
+.venv/Scripts/python -m unittest discover -s tests -p "test_contrat.py" -v
+.venv/Scripts/python -m unittest discover -s tests -p "test_validation.py" -v
+```
+
+Sur le vrai classeur `PANNES.xlsx`, feuille `Pannes`, avec l'API relancée : première validation → `{"version": 1, "nouvelle": true, "fichier": "v1.json"}` ; seconde validation des mêmes choix → `{"version": 1, "nouvelle": false}` ; `versions` → une version, `cree_le` 2026-12-13T21:04:15Z, 8 colonnes, 0 ligne exclue. Le fichier écrit est `contrats/pannes-pannes/v1.json`.
+
+**Limites** : 12 tests dans `test_contrat.py` couvrent la première version, le contrat identique, la version suivante, la liste, une version illisible, une dernière version illisible qui n'empêche pas d'écrire, une version absente, l'absence d'historique, le nom de dossier par feuille, le refus de deux datasets au même dossier et le contrat invalide qui n'écrit rien ; 3 tests dans `test_validation.py` couvrent la route qui enregistre, la double validation et le refus qui n'écrit rien. L'écran n'a pas de test automatique : il n'a pas été revu à l'écran après ce changement.

@@ -210,6 +210,14 @@ Limites : un classeur dont toutes les colonnes sont ignorées se valide ; le rô
 
 **Relecture du 12/12/2026** : un type ou un rôle inconnu envoyé à `POST /colonnes` est refusé avec sa lettre de colonne, au lieu d'être ignoré en silence (amendement de §40) ; l'aperçu ne relit plus chaque cellule ; la page calcule le profil affiché une fois par colonne et rétablit le choix d'avant quand le recalcul échoue. Sortie comparée à la version du commit précédent sur `PANNES.xlsx` : identique pour la table lue, huit validations et six recalculs. Suite : 219 tests OK, `next build` OK, `etat_phase0.py` code 0. La page n'a pas été revue à l'écran après ce changement.
 
+### 5 undecies. T1.11 — persistance et versionnement du contrat (13/12/2026)
+
+Valider un tableau enregistre maintenant le contrat. Le dossier est `contrats/<fichier>-<feuille>/`, chaque contrat est écrit dans `v1.json`, `v2.json`… et aucune version n'est réécrite. Un contrat identique au dernier, à `cree_le` près, n'ouvre pas de version de plus : la réponse porte `nouvelle: false`. Le schéma du contrat ne change pas (`version` reste 1). `POST /colonnes` enregistre et rend `enregistrement: {version, nouvelle, fichier}` puis `versions`, l'historique du dataset ; une version illisible y est listée avec son problème, et un dossier déjà occupé par un autre dataset est refusé (409). L'écran E3 affiche le numéro enregistré et l'historique reçu avec la validation (décision 43).
+
+Mesure sur `PANNES.xlsx`, feuille `Pannes`, API relancée : première validation → version 1, `nouvelle: true`, fichier `contrats/pannes-pannes/v1.json` ; seconde validation des mêmes choix → version 1, `nouvelle: false` ; `versions` → une version, `cree_le` 2026-12-13T21:04:15Z, 8 colonnes, 0 ligne exclue. Suite : 233 tests OK, `next build` OK, `etat_phase0.py` code 0.
+
+Limites : la réponse aux dates n'est toujours pas gardée (elle demanderait une clé de plus, donc une version 2 du schéma) ; aucune route de retour arrière ; l'écran n'a pas été revu à l'écran après ce changement.
+
 ## 6. Les décisions, en bref
 
 Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le travail quotidien :
@@ -244,12 +252,14 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 - §40 : un conflit bloquant est un choix que la colonne ne peut pas tenir (type `date` sans date lisible, mesure non numérique, rôle date sur un autre type) ; une colonne ignorée ne bloque rien ; le serveur rend le conflit **et son message**, l'écran désactive le bouton, et la validation refuse sans l'écran ; un rôle inconnu est refusé (code `role`).
 - §41 : dix classeurs **fabriqués** éprouvent la détection (`scripts/generer_classeurs.py`, dossier `corpus/phase-0/classeurs-fabriques/`, graine fixe, provenance dans les propriétés). Ils ne comptent **pas** comme les fichiers réels de la décision 16 : `etat_phase0.py` affiche toujours 5/15.
 - §42 : chaque classeur fabriqué a son gabarit de vérité terrain (`tests/verite-terrain/11-…` à `20-…`), écrit d'après `scripts/generer_classeurs.py` et non d'après la sortie du détecteur ; la mesure du dossier sort en **code 0** (83 concordances, 0 écart), sans prouver la détection sur de vrais fichiers.
+- §43 : le contrat s'enregistre en versions numérotées, un dossier par dataset (`contrats/<fichier>-<feuille>/vN.json`) ; aucune version n'est réécrite, un contrat identique au dernier n'en crée pas, une version illisible est listée avec son problème ; `POST /colonnes` enregistre et rend l'historique. La réponse aux dates reste hors du contrat.
 - `AGENT.md` §8 : `RESUME.md` ne cite **aucun hash de commit fixe** ; on écrit `git log -1 --oneline`, et « voir la page Actions » pour la CI. Seul le journal des sessions cite des hashes, car ils racontent un événement passé.
 
 ## 7. Historique des sessions
 
 | Date | Ce qui a été fait |
 |---|---|
+| 13/12/2026 | **T1.11** : persistance et versionnement du contrat. `contrat.enregistrer_version` (dossier `contrats/<fichier>-<feuille>/`, `vN.json`, aucune réécriture, contrat identique au dernier non dupliqué), `lister_versions`, `charger_version`, `nom_dossier_contrat` ; `_ecrire` partagé avec `enregistrer_contrat`. `POST /colonnes` enregistre le contrat valide et rend `enregistrement` puis `versions`. L'écran E3 affiche le numéro et l'historique reçu. `DECISIONS.md` §43, 12 tests dans `test_contrat.py`, 3 dans `test_validation.py`. Mesure réelle sur `PANNES.xlsx` : v1 écrite, seconde validation `nouvelle: false`, historique à une version. Suite : 233 tests OK, `next build` OK, `etat_phase0.py` code 0. |
 | 08/12/2026 | Socle : backend `/health`, page Next, `requirements.txt`, `.venv`. T0.3 à T0.5. |
 | 08/12/2026 | `scripts/inventaire.py` et ses tests : CSV, dates 1904, formules sans valeur, masquage, chemins relatifs, verrou Excel. Décisions 9 à 22. |
 | 08/12/2026 | CI GitHub Actions (Décision 23). Corpus : 4 classeurs réels + 4 fiches. `scripts/etat_phase0.py` (décision 14) ; gel de la phase 1 (décision 24). |
@@ -294,10 +304,10 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 1. **Remplir les quatre gabarits réels encore vides** (MASSE SALARIALE, MENAGER, PANNES, SALARIES), à la main et classeur ouvert : sans eux, `scripts/mesurer_detection.py` reste en code 2 et T1.1 ne peut pas être déclarée bonne.
 2. **Augmenter le corpus réel vers 15 classeurs** (décision 16) avant de conclure sur la détection. Dix classeurs d'épreuve existent (décision 41) et chacun a maintenant son gabarit (décision 42, mesure du dossier en code 0), mais ils sont inventés : ils ne remplacent aucun fichier réel.
 3. **T1.3 et T1.4 sont faites** : contrat de dataset (décision 32), import et liste des feuilles avec refus nommés (décision 33).
-4. **T1.5 à T1.10 sont faites** : lignes vides et colonnes (décision 34), écran E2 et correction de zone (décision 35), dates et numéros de série (décision 36), écran E3 de validation des colonnes (décision 37), recalcul du profil pour le type choisi (décision 39), règles bloquantes et messages (décision 40). La suite de la phase 1 : **T1.11** (persistance et versionnement du contrat), **T1.12** (exclusion de lignes par vous), puis **T1.13** (test de bout en bout sur tout le corpus).
+4. **T1.5 à T1.11 sont faites** : lignes vides et colonnes (décision 34), écran E2 et correction de zone (décision 35), dates et numéros de série (décision 36), écran E3 de validation des colonnes (décision 37), recalcul du profil pour le type choisi (décision 39), règles bloquantes et messages (décision 40), contrat enregistré en versions numérotées (décision 43). La suite de la phase 1 : **T1.12** (exclusion de lignes par vous), puis **T1.13** (test de bout en bout sur tout le corpus). Reste ouvert dans T1.11 : garder la réponse aux dates, ce qui demande une version 2 du schéma du contrat.
 5. Après chaque étape : `.venv/Scripts/python scripts/etat_phase0.py; echo "CODE=$?"` doit rester à **0**, et la suite de tests doit passer.
 
-## 9. Ce qui est modifié et non commité (au 12/12/2026)
+## 9. Ce qui est modifié et non commité (au 13/12/2026)
 
 ```
  M tests/verite-terrain/01-titre-et-commentaire.json   (rempli par l'utilisateur)
@@ -305,7 +315,7 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
  M tests/verite-terrain/06-sous-totaux-au-milieu.json (rempli par l'utilisateur)
 ```
 
-T1.1 à T1.10 sont commités et poussés ; la CI est verte. Les dix classeurs d'épreuve (décision 41), leurs dix gabarits (décision 42), le générateur, le `.gitignore`, le `--dossier` relatif de `mesurer_detection.py` et les deux notices sont commités et poussés, avec la relecture de T1.10 ; la CI est verte pour ces commits. `RESUME.md` est poussé jusqu'à cette phrase : rien d'autre que vos trois gabarits n'est modifié. Voir `git log -1 --oneline` et la page Actions du dépôt.
+T1.1 à T1.11 sont commités et poussés. Les dix classeurs d'épreuve (décision 41), leurs dix gabarits (décision 42), le générateur, le `.gitignore`, le `--dossier` relatif de `mesurer_detection.py` et les deux notices sont commités et poussés, avec la relecture de T1.10. La CI se lit sur la page Actions du dépôt ; `git log -1 --oneline` donne le dernier commit.
 
 Ces trois fichiers appartiennent à l'utilisateur : ne pas les committer sans demande explicite (`AGENT.md` §3).
 

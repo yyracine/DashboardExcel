@@ -31,8 +31,12 @@ from backend.app.contrat import (  # noqa: E402
     ContratInvalide,
     EnregistrementRefuse,
     charger_contrat,
+    charger_version,
     construire_contrat,
     enregistrer_contrat,
+    enregistrer_version,
+    lister_versions,
+    nom_dossier_contrat,
     nom_fichier_contrat,
     valider_contrat,
 )
@@ -279,6 +283,161 @@ class TestSauvegarde(unittest.TestCase):
                 charger_contrat(Path(dossier) / "absent.json")
             self.assertIn("illisible", str(capture.exception))
             self.assertNotIn(dossier, str(capture.exception))
+
+
+class TestHistorique(unittest.TestCase):
+    """T1.11 : une version par validation, jamais réécrite."""
+
+    def contrat(self, cree_le: str = CREE_LE, **changements) -> dict:
+        colonnes = [
+            colonne(nom="Region", intitule="Région", type="texte", role="dimension", confiance="fiable"),
+            colonne(**changements),
+        ]
+        return construire_contrat(
+            fichier="Ventes 2025.xlsx",
+            feuille="Ventes",
+            zone="A3:H4210",
+            colonnes=colonnes,
+            cree_le=cree_le,
+        )
+
+    def test_premiere_version(self) -> None:
+        with tempfile.TemporaryDirectory() as dossier:
+            resultat = enregistrer_version(self.contrat(), dossier=dossier)
+            self.assertEqual(
+                resultat, {"version": 1, "nouvelle": True, "fichier": "v1.json"}
+            )
+            chemin = Path(dossier) / "ventes-2025-ventes" / "v1.json"
+            self.assertTrue(chemin.is_file())
+            self.assertEqual(charger_contrat(chemin), self.contrat())
+
+    def test_contrat_identique_ne_cree_pas_de_version(self) -> None:
+        # Deux validations identiques ne diffèrent que par l'heure : ouvrir une
+        # version de plus pour cela remplirait l'historique sans rien dire.
+        with tempfile.TemporaryDirectory() as dossier:
+            enregistrer_version(self.contrat(), dossier=dossier)
+            resultat = enregistrer_version(
+                self.contrat(cree_le="2026-12-08T09:00:00Z"), dossier=dossier
+            )
+            self.assertEqual(
+                resultat, {"version": 1, "nouvelle": False, "fichier": "v1.json"}
+            )
+            self.assertEqual(
+                sorted(p.name for p in (Path(dossier) / "ventes-2025-ventes").iterdir()),
+                ["v1.json"],
+            )
+
+    def test_changement_cree_la_version_suivante(self) -> None:
+        with tempfile.TemporaryDirectory() as dossier:
+            premier = self.contrat()
+            enregistrer_version(premier, dossier=dossier)
+            resultat = enregistrer_version(
+                self.contrat(cree_le="2026-12-08T09:00:00Z", intitule="CA HT"),
+                dossier=dossier,
+            )
+            self.assertEqual(resultat["version"], 2)
+            self.assertTrue(resultat["nouvelle"])
+            # La version 1 n'est pas réécrite : un contrat figé reste figé.
+            self.assertEqual(
+                charger_version("Ventes 2025.xlsx", "Ventes", 1, dossier=dossier),
+                premier,
+            )
+            self.assertEqual(
+                charger_version("Ventes 2025.xlsx", "Ventes", dossier=dossier)[
+                    "colonnes"
+                ][1]["intitule"],
+                "CA HT",
+            )
+
+    def test_versions_listees(self) -> None:
+        with tempfile.TemporaryDirectory() as dossier:
+            enregistrer_version(self.contrat(), dossier=dossier)
+            enregistrer_version(
+                self.contrat(cree_le="2026-12-08T09:00:00Z", intitule="CA HT"),
+                dossier=dossier,
+            )
+            versions = lister_versions("Ventes 2025.xlsx", "Ventes", dossier=dossier)
+            self.assertEqual([v["version"] for v in versions], [1, 2])
+            self.assertEqual([v["cree_le"] for v in versions], [CREE_LE, "2026-12-08T09:00:00Z"])
+            self.assertEqual([v["colonnes"] for v in versions], [2, 2])
+            self.assertEqual([v["probleme"] for v in versions], [None, None])
+
+    def test_version_illisible_listee_avec_son_probleme(self) -> None:
+        # Un fichier abîmé ne doit pas disparaître de l'historique.
+        with tempfile.TemporaryDirectory() as dossier:
+            enregistrer_version(self.contrat(), dossier=dossier)
+            abime = Path(dossier) / "ventes-2025-ventes" / "v2.json"
+            abime.write_text("{pas du json", encoding="utf-8")
+            versions = lister_versions("Ventes 2025.xlsx", "Ventes", dossier=dossier)
+            self.assertEqual([v["version"] for v in versions], [1, 2])
+            self.assertIsNone(versions[1]["cree_le"])
+            self.assertIn("JSON invalide", versions[1]["probleme"])
+
+    def test_une_derniere_version_illisible_n_bloque_pas_l_ecriture(self) -> None:
+        with tempfile.TemporaryDirectory() as dossier:
+            enregistrer_version(self.contrat(), dossier=dossier)
+            abime = Path(dossier) / "ventes-2025-ventes" / "v1.json"
+            abime.write_text("{pas du json", encoding="utf-8")
+            resultat = enregistrer_version(self.contrat(), dossier=dossier)
+            self.assertEqual(resultat["version"], 2)
+            self.assertTrue(resultat["nouvelle"])
+            self.assertEqual(abime.read_text(encoding="utf-8"), "{pas du json")
+
+    def test_version_absente_refusee(self) -> None:
+        with tempfile.TemporaryDirectory() as dossier:
+            enregistrer_version(self.contrat(), dossier=dossier)
+            with self.assertRaises(ContratInvalide) as capture:
+                charger_version("Ventes 2025.xlsx", "Ventes", 7, dossier=dossier)
+            self.assertIn("la version 7 n'existe pas", str(capture.exception))
+            self.assertIn("versions enregistrées : 1", str(capture.exception))
+
+    def test_aucun_historique(self) -> None:
+        with tempfile.TemporaryDirectory() as dossier:
+            with self.assertRaises(ContratInvalide) as capture:
+                charger_version("Ventes 2025.xlsx", "Ventes", dossier=dossier)
+            self.assertIn("aucun contrat enregistré", str(capture.exception))
+
+    def test_un_dossier_par_feuille(self) -> None:
+        self.assertEqual(
+            nom_dossier_contrat("Ventes 2025.xlsx", "Ventes"), "ventes-2025-ventes"
+        )
+        self.assertNotEqual(
+            nom_dossier_contrat("Ventes 2025.xlsx", "Ventes"),
+            nom_dossier_contrat("Ventes 2025.xlsx", "Clients"),
+        )
+
+    def test_deux_datasets_au_meme_dossier_refuses(self) -> None:
+        # « a-b.xlsx » feuille « c » et « a.xlsx » feuille « b-c » visent le
+        # même dossier : écrire mélangerait deux historiques.
+        with tempfile.TemporaryDirectory() as dossier:
+            enregistrer_version(
+                construire_contrat(
+                    fichier="a-b.xlsx",
+                    feuille="c",
+                    zone="A1:B2",
+                    colonnes=[colonne()],
+                    cree_le=CREE_LE,
+                ),
+                dossier=dossier,
+            )
+            autre = construire_contrat(
+                fichier="a.xlsx",
+                feuille="b-c",
+                zone="A1:B2",
+                colonnes=[colonne()],
+                cree_le=CREE_LE,
+            )
+            with self.assertRaises(EnregistrementRefuse) as capture:
+                enregistrer_version(autre, dossier=dossier)
+            self.assertIn("autre dataset", str(capture.exception))
+
+    def test_contrat_invalide_n_ecrit_rien(self) -> None:
+        contrat = self.contrat()
+        contrat["colonnes"][0]["type"] = "montant"
+        with tempfile.TemporaryDirectory() as dossier:
+            with self.assertRaises(ContratInvalide):
+                enregistrer_version(contrat, dossier=dossier)
+            self.assertEqual(list(Path(dossier).iterdir()), [])
 
 
 if __name__ == "__main__":

@@ -634,5 +634,54 @@ class TestConflitsBloquants(Base):
         self.assertEqual(resultat["contrat"]["colonnes"][2]["role"], "mesure")
 
 
+class TestEnregistrement(Base):
+    """T1.11 : la route de validation enregistre le contrat, sans écraser."""
+
+    def appeler(self, contrats: Path, **options) -> dict:
+        """Appel direct de la route, avec les deux dossiers détournés."""
+        from backend.app import config, main
+
+        avant = (config.FICHIERS_DIR, config.CONTRATS_DIR)
+        config.FICHIERS_DIR, config.CONTRATS_DIR = self.dossier, contrats
+        try:
+            demande = main.ValidationColonnes(
+                fichier="budget.xlsx", feuille="Ventes", zone=ZONE, **options
+            )
+            return main.colonnes_validees(demande)
+        finally:
+            config.FICHIERS_DIR, config.CONTRATS_DIR = avant
+
+    def test_la_route_enregistre_le_contrat(self) -> None:
+        with tempfile.TemporaryDirectory() as dossier:
+            reponse = self.appeler(Path(dossier))
+            self.assertTrue(reponse["valide"])
+            self.assertEqual(
+                reponse["enregistrement"],
+                {"version": 1, "nouvelle": True, "fichier": "v1.json"},
+            )
+            ecrits = list(Path(dossier).rglob("*.json"))
+            self.assertEqual(len(ecrits), 1)
+            self.assertEqual(ecrits[0].name, "v1.json")
+            # L'historique part avec la validation : une seule version, la 1.
+            self.assertEqual([v["version"] for v in reponse["versions"]], [1])
+
+    def test_valider_deux_fois_n_ajoute_pas_de_version(self) -> None:
+        with tempfile.TemporaryDirectory() as dossier:
+            self.appeler(Path(dossier))
+            reponse = self.appeler(Path(dossier))
+            self.assertEqual(reponse["enregistrement"]["version"], 1)
+            self.assertFalse(reponse["enregistrement"]["nouvelle"])
+            self.assertEqual(len(list(Path(dossier).rglob("*.json"))), 1)
+
+    def test_un_refus_n_ecrit_rien(self) -> None:
+        with tempfile.TemporaryDirectory() as dossier:
+            reponse = self.appeler(
+                Path(dossier), colonnes=[{"lettre": "B", "type": "date"}]
+            )
+            self.assertFalse(reponse["valide"])
+            self.assertNotIn("enregistrement", reponse)
+            self.assertEqual(list(Path(dossier).iterdir()), [])
+
+
 if __name__ == "__main__":
     unittest.main()

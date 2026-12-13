@@ -16,7 +16,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from . import config, ecran, validation
+from . import config, contrat, ecran, validation
+from .contrat import EnregistrementRefuse
 from .dates import analyser_fichier, appliquer_fichier
 from .importation import FichierRefuse
 
@@ -203,9 +204,13 @@ def colonne_recalculee(demande: ProfilDemande) -> dict:
 
 @app.post("/colonnes")
 def colonnes_validees(choix: ValidationColonnes) -> dict:
-    """Contrat de dataset construit avec vos choix, ou la liste de ce qui bloque."""
+    """Contrat construit avec vos choix, puis enregistré s'il est valide (T1.11).
+
+    Un contrat identique au dernier enregistré ne crée pas de version : la
+    réponse porte alors `nouvelle: false`. Un refus du contrat n'écrit rien.
+    """
     try:
-        return validation.valider_fichier(
+        resultat = validation.valider_fichier(
             choix.fichier,
             choix.feuille,
             colonnes=[c.model_dump() for c in choix.colonnes or []],
@@ -214,6 +219,28 @@ def colonnes_validees(choix: ValidationColonnes) -> dict:
         )
     except FichierRefuse as erreur:
         return _reponse_refus(erreur)
+    if not resultat["valide"]:
+        return resultat
+    try:
+        resultat["enregistrement"] = contrat.enregistrer_version(resultat["contrat"])
+    except EnregistrementRefuse as erreur:
+        return JSONResponse(
+            status_code=409, content={"code": "enregistrement", "message": str(erreur)}
+        )
+    except OSError:
+        return JSONResponse(
+            status_code=500,
+            content={
+                "code": "enregistrement",
+                "message": (
+                    "le contrat est valide mais n'a pas pu être enregistré : "
+                    "le dossier des contrats n'est pas accessible"
+                ),
+            },
+        )
+    # L'historique part avec la validation : l'écran n'a pas à le redemander.
+    resultat["versions"] = contrat.lister_versions(choix.fichier, choix.feuille)
+    return resultat
 
 
 @app.get("/dates")

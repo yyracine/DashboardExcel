@@ -634,10 +634,104 @@ class TestConflitsBloquants(Base):
         self.assertEqual(resultat["contrat"]["colonnes"][2]["role"], "mesure")
 
 
+class TestReponsesDates(Base):
+    """Décision 44 : la réponse aux dates entre dans le contrat."""
+
+    def test_reponse_enregistree_dans_la_colonne(self) -> None:
+        resultat = valider_fichier(
+            "budget.xlsx",
+            "Ventes",
+            dates={"A": {"jour_mois": "mm/jj"}},
+            dossier=self.dossier,
+        )
+        self.assertTrue(resultat["valide"])
+        self.assertEqual(
+            resultat["contrat"]["colonnes"][0]["regle_dates"],
+            {"jour_mois": "mm/jj"},
+        )
+        self.assertNotIn("regle_dates", resultat["contrat"]["colonnes"][1])
+
+    def test_les_deux_routes_refusent_une_cle_inconnue(self) -> None:
+        # `POST /colonne` et `POST /colonnes` reçoivent le même type de réponse :
+        # une clé inconnue est refusée par les deux, comme par le contrat.
+        from pydantic import ValidationError
+
+        from backend.app import main
+
+        with self.assertRaises(ValidationError):
+            main.ProfilDemande(
+                fichier="budget.xlsx",
+                feuille="Ventes",
+                colonne="A",
+                type="date",
+                dates={"jour_mois": "jj/mm", "autre": 1},
+            )
+        with self.assertRaises(ValidationError):
+            main.ValidationColonnes(
+                fichier="budget.xlsx",
+                feuille="Ventes",
+                dates={"A": {"jour_mois": "jj/mm", "autre": 1}},
+            )
+        demande = main.ProfilDemande(
+            fichier="budget.xlsx",
+            feuille="Ventes",
+            colonne="A",
+            type="date",
+            dates={"jour_mois": "jj/mm"},
+        )
+        self.assertEqual(demande.dates.jour_mois, "jj/mm")
+
+    def test_reponse_leve_l_ambiguite_sans_effacer_les_fautes(self) -> None:
+        avant = self.colonne(
+            colonnes_fichier("budget.xlsx", "Ventes", dossier=self.dossier), "A"
+        )
+        self.assertEqual(avant["confiance"], "ambigu")
+        self.assertTrue(any("ambigu" in a for a in avant["alertes"]), avant["alertes"])
+
+        resultat = valider_fichier(
+            "budget.xlsx",
+            "Ventes",
+            dates={"A": {"jour_mois": "mm/jj"}},
+            dossier=self.dossier,
+        )
+        self.assertTrue(resultat["valide"])
+        colonne = resultat["contrat"]["colonnes"][0]
+        self.assertEqual(colonne["confiance"], "à vérifier")
+        self.assertFalse(any("ambigu" in a for a in colonne["alertes"]), colonne["alertes"])
+        self.assertTrue(any("fautive" in a for a in colonne["alertes"]), colonne["alertes"])
+
+    def test_reponse_sur_une_colonne_non_date_refusee(self) -> None:
+        resultat = valider_fichier(
+            "budget.xlsx",
+            "Ventes",
+            dates={"B": {"series": True}},
+            dossier=self.dossier,
+        )
+        self.assertFalse(resultat["valide"])
+        self.assertIn("ne s'applique qu'à une colonne de type date", resultat["problemes"][0])
+
+    def test_reponse_sur_une_colonne_absente_refusee(self) -> None:
+        resultat = valider_fichier(
+            "budget.xlsx",
+            "Ventes",
+            dates={"Z": {"jour_mois": "jj/mm"}},
+            dossier=self.dossier,
+        )
+        self.assertFalse(resultat["valide"])
+        self.assertIn("absente du fichier", resultat["problemes"][0])
+
+    def test_reponse_vide_refusee(self) -> None:
+        resultat = valider_fichier(
+            "budget.xlsx", "Ventes", dates={"A": {}}, dossier=self.dossier
+        )
+        self.assertFalse(resultat["valide"])
+        self.assertIn("réponse aux dates vide", resultat["problemes"][0])
+
+
 class TestEnregistrement(Base):
     """T1.11 : la route de validation enregistre le contrat, sans écraser."""
 
-    def appeler(self, contrats: Path, **options) -> dict:
+    def appeler(self, contrats: Path, zone=ZONE, **options) -> dict:
         """Appel direct de la route, avec les deux dossiers détournés."""
         from backend.app import config, main
 
@@ -645,7 +739,7 @@ class TestEnregistrement(Base):
         config.FICHIERS_DIR, config.CONTRATS_DIR = self.dossier, contrats
         try:
             demande = main.ValidationColonnes(
-                fichier="budget.xlsx", feuille="Ventes", zone=ZONE, **options
+                fichier="budget.xlsx", feuille="Ventes", zone=zone, **options
             )
             return main.colonnes_validees(demande)
         finally:
@@ -672,6 +766,17 @@ class TestEnregistrement(Base):
             self.assertEqual(reponse["enregistrement"]["version"], 1)
             self.assertFalse(reponse["enregistrement"]["nouvelle"])
             self.assertEqual(len(list(Path(dossier).rglob("*.json"))), 1)
+
+    def test_la_route_transmet_les_reponses_aux_dates(self) -> None:
+        with tempfile.TemporaryDirectory() as dossier:
+            reponse = self.appeler(
+                Path(dossier), zone=None, dates={"A": {"jour_mois": "jj/mm"}}
+            )
+            self.assertTrue(reponse["valide"])
+            self.assertEqual(
+                reponse["contrat"]["colonnes"][0]["regle_dates"],
+                {"jour_mois": "jj/mm"},
+            )
 
     def test_un_refus_n_ecrit_rien(self) -> None:
         with tempfile.TemporaryDirectory() as dossier:

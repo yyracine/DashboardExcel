@@ -230,6 +230,7 @@ def _colonne(
     numeros: Sequence[int],
     type_impose: str | None = None,
     role_impose: str | None = None,
+    reponses: dict | None = None,
 ) -> dict:
     """Profil proposé d'une colonne, ses faits de dates et ses conflits.
 
@@ -239,15 +240,24 @@ def _colonne(
     `type_impose` et `role_impose` remplacent la proposition par les choix de
     l'écran (tâches T1.9 et T1.10) : les fautes, la confiance et les conflits
     décrivent alors ces choix.
+    `reponses` porte la réponse aux dates déjà donnée (décision 45) : la
+    confiance et les alertes décrivent alors la colonne **avec** cette règle,
+    plus avec l'ambiguïté qu'elle lève.
     """
     intitule = _intitule(grille, niveaux, colonne)
     valeurs = [valeur(grille, numero, colonne) for numero in numeros]
+    ordre = (reponses or {}).get("jour_mois")
     # Toutes les fautes, pas seulement les dix premiers exemples : l'aperçu
     # affiche vingt valeurs et chacune doit porter sa raison.
     profil = profiler_colonne(
-        valeurs, intitule, numeros=numeros, limite=len(valeurs), type_impose=type_impose
+        valeurs,
+        intitule,
+        numeros=numeros,
+        limite=len(valeurs),
+        type_impose=type_impose,
+        ordre=ordre,
     )
-    faits = analyser_colonne(valeurs, epoch, intitule, numeros=numeros)
+    faits = analyser_colonne(valeurs, epoch, intitule, numeros=numeros, reponses=reponses)
 
     lettre = get_column_letter(colonne)
     alertes = list(profil["alertes"])
@@ -287,7 +297,11 @@ def _colonne(
         "bloquants": _bloquants(
             type_retenu,
             role,
-            faits["dates_reelles"] + faits["dates_texte"],
+            faits["dates_reelles"]
+            + faits["dates_texte"]
+            # Une réponse « oui » sur les numéros de série en fait des dates
+            # lisibles : le type date ne bloque plus.
+            + (faits["series"] if (reponses or {}).get("series") is True else 0),
             profil["nb_remplies"],
         ),
         "alertes": alertes,
@@ -393,6 +407,7 @@ def profil_type(
     role: str | None = None,
     zone: dict | None = None,
     dossier: str | Path | None = None,
+    reponses: dict | None = None,
 ) -> dict:
     """Profil d'une colonne recalculé pour le type et le rôle choisis (T1.9, T1.10).
 
@@ -426,6 +441,7 @@ def profil_type(
         lecture["numeros"],
         type_impose=type_impose,
         role_impose=role,
+        reponses=reponses,
     )
 
 
@@ -473,6 +489,44 @@ def _choix(propose: dict, colonnes: Sequence[dict] | None) -> tuple[dict, list[s
     return choix, problemes
 
 
+def _regles_dates(
+    dates: dict[str, dict] | None,
+    types: dict[str, str],
+    problemes: list[str],
+) -> dict[str, dict]:
+    """Réponses aux dates par lettre de colonne, vérifiées (décision 44).
+
+    Une réponse ne s'applique qu'à une colonne du fichier et à une colonne de
+    type `date` : ailleurs, elle ne convertirait rien. Le contrat le refuse
+    aussi ; ici le message nomme la colonne, pas un chemin de schéma.
+    """
+    regles: dict[str, dict] = {}
+    for brute, reponse in (dates or {}).items():
+        lettre = str(brute).strip().upper()
+        if lettre not in types:
+            problemes.append(
+                f"colonne {lettre or '?'} : réponse aux dates sur une colonne "
+                "absente du fichier"
+            )
+            continue
+        propre = {
+            cle: valeur
+            for cle, valeur in (reponse or {}).items()
+            if valeur is not None
+        }
+        if not propre:
+            problemes.append(f"colonne {lettre} : réponse aux dates vide")
+            continue
+        if types[lettre] != "date":
+            problemes.append(
+                f"colonne {lettre} : la réponse aux dates ne s'applique qu'à une "
+                f"colonne de type date, pas « {types[lettre]} »"
+            )
+            continue
+        regles[lettre] = propre
+    return regles
+
+
 def valider_fichier(
     fichier: str,
     feuille: str,
@@ -480,6 +534,7 @@ def valider_fichier(
     lignes_exclues: Sequence[int] | None = None,
     zone: dict | None = None,
     dossier: str | Path | None = None,
+    dates: dict[str, dict] | None = None,
 ) -> dict:
     """Contrat de dataset construit avec les choix de l'écran.
 
@@ -515,17 +570,42 @@ def valider_fichier(
         return {"valide": False, "contrat": None, "problemes": problemes_choix}
     lecture = _lecture(fichier, feuille, zone, dossier)
     table = _table(fichier, feuille, lecture, imposes)
+    propose = {colonne["lettre"]: colonne for colonne in table["colonnes"]}
+    problemes: list[str] = []
+    # Une réponse aux dates change la confiance et les alertes de sa colonne :
+    # la colonne est reprofilée avec la règle, avant les conflits et le contrat.
+    regles = _regles_dates(
+        dates,
+        {
+            lettre: imposes.get(lettre, {}).get("type") or colonne["type"]
+            for lettre, colonne in propose.items()
+        },
+        problemes,
+    )
+    for lettre, regle in regles.items():
+        index = column_index_from_string(lettre)
+        choix_impose = imposes.get(lettre, {})
+        propose[lettre] = _colonne(
+            lecture["grille"],
+            lecture["epoch"],
+            index,
+            lecture["niveaux"],
+            lecture["numeros"],
+            type_impose=choix_impose.get("type"),
+            role_impose=choix_impose.get("role"),
+            reponses=regle,
+        )
     # Un conflit bloquant est refusé ici aussi : l'écran désactive son bouton,
     # mais le serveur ne dépend pas de l'écran (tâche T1.10).
     blocages = [
         f"colonne {colonne['lettre']} : {message}"
-        for colonne in table["colonnes"]
+        for colonne in propose.values()
         for message in colonne["bloquants"]
     ]
     if blocages:
         return {"valide": False, "contrat": None, "problemes": blocages}
-    propose = {colonne["lettre"]: colonne for colonne in table["colonnes"]}
-    choix, problemes = _choix(propose, colonnes)
+    choix, problemes_choix = _choix(propose, colonnes)
+    problemes.extend(problemes_choix)
     if problemes:
         return {"valide": False, "contrat": None, "problemes": problemes}
 
@@ -536,7 +616,12 @@ def valider_fichier(
             fichier=fichier,
             feuille=feuille,
             zone=table["zone"],
-            colonnes=[choix[lettre] for lettre in propose],
+            colonnes=[
+                {**choix[lettre], "regle_dates": regles[lettre]}
+                if lettre in regles
+                else choix[lettre]
+                for lettre in propose
+            ],
             lignes_exclues=lignes_exclues,
         )
     except ContratInvalide as erreur:

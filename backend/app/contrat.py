@@ -23,6 +23,9 @@ Règle tenue ici : **rien n'est inventé et rien n'est corrigé**.
 - L'historique (tâche T1.11) garde chaque validation : un dossier par dataset
   (fichier et feuille), une version numérotée par contrat, jamais réécrite. Un
   contrat identique au dernier n'ouvre pas de version de plus.
+- La réponse aux dates (décision 44) vit dans la colonne qu'elle concerne,
+  sous `regle_dates`, et seulement sur une colonne de type `date`. Le schéma
+  est en version 2 ; un contrat version 1 reste relu, il ne dit rien des dates.
 
 Le vocabulaire est en français, comme le reste du produit : les types sont
 ceux du profilage (`entier`, `décimal`, `date`, `texte`, `booléen`, `mixte`) ;
@@ -57,11 +60,13 @@ from typing import Any, Sequence
 from backend.app import config
 from backend.app.detection import CONFIANCE
 from backend.app.lecture import normaliser
-from backend.app.profilage import TYPES
+from backend.app.profilage import ORDRES, TYPES
 
-# Version du schéma. Un contrat d'une autre version est refusé, jamais relu
-# « au mieux » : une version inconnue peut vouloir dire autre chose.
-VERSION = 1
+# Version du schéma. La version 1 est relue : elle a un sens connu et complet
+# (« aucune réponse aux dates enregistrée »). Une version inconnue est refusée,
+# jamais relue « au mieux » : elle peut vouloir dire autre chose (décision 44).
+VERSION = 2
+VERSIONS_LUES = (1, 2)
 
 ROLES = ("date", "dimension", "mesure", "ignorée")
 
@@ -115,6 +120,36 @@ def _manquantes(objet: dict, attendues: Sequence[str]) -> list[str]:
     return [cle for cle in attendues if cle not in objet]
 
 
+def _regle_dates(colonne: dict, chemin: str, problemes: list[str]) -> None:
+    """Réponse aux dates d'une colonne (décision 44), si elle en porte une.
+
+    Une règle n'a de sens que sur une colonne de type `date` : ailleurs, elle
+    promettrait un effet qu'elle n'a pas.
+    """
+    regle = colonne.get("regle_dates")
+    if regle is None:
+        return
+    if not isinstance(regle, dict):
+        problemes.append(f"{chemin}.regle_dates : un objet est attendu")
+        return
+    for cle in sorted(set(regle) - {"jour_mois", "series"}):
+        problemes.append(f"{chemin}.regle_dates.{cle} : clé inconnue, refusée")
+    if not regle:
+        problemes.append(f"{chemin}.regle_dates : au moins une réponse est attendue")
+    if "jour_mois" in regle and regle["jour_mois"] not in ORDRES:
+        problemes.append(
+            f"{chemin}.regle_dates.jour_mois : {regle['jour_mois']!r} n'est pas un "
+            f"ordre de lecture ({', '.join(ORDRES)})"
+        )
+    if "series" in regle and not isinstance(regle["series"], bool):
+        problemes.append(f"{chemin}.regle_dates.series : oui ou non est attendu")
+    if colonne.get("type") != "date":
+        problemes.append(
+            f"{chemin}.regle_dates : une règle de dates ne s'applique qu'à une "
+            f"colonne de type date, pas {colonne.get('type')!r}"
+        )
+
+
 def valider_contrat(contrat: Any) -> list[str]:
     """Liste des problèmes du contrat. Liste vide = contrat valide.
 
@@ -127,10 +162,10 @@ def valider_contrat(contrat: Any) -> list[str]:
     _cles(contrat, CLES_CONTRAT, (), "contrat", problemes)
 
     version = contrat.get("version")
-    if not _est_entier_positif(version) or version != VERSION:
+    if not _est_entier_positif(version) or version not in VERSIONS_LUES:
         problemes.append(
-            f"contrat.version : {version!r} n'est pas la version lue par cette "
-            f"application ({VERSION})"
+            f"contrat.version : {version!r} n'est pas une version lue par cette "
+            f"application ({', '.join(str(v) for v in VERSIONS_LUES)})"
         )
 
     source = contrat.get("source")
@@ -163,7 +198,7 @@ def valider_contrat(contrat: Any) -> list[str]:
             if not isinstance(colonne, dict):
                 problemes.append(f"{chemin} : un objet est attendu")
                 continue
-            _cles(colonne, CLES_COLONNE, ("alertes",), chemin, problemes)
+            _cles(colonne, CLES_COLONNE, ("alertes", "regle_dates"), chemin, problemes)
             if not _est_texte_rempli(colonne.get("nom")):
                 problemes.append(f"{chemin}.nom : intitulé d'origine attendu")
             intitule = colonne.get("intitule")
@@ -206,6 +241,7 @@ def valider_contrat(contrat: Any) -> list[str]:
                         problemes.append(
                             f"{chemin}.alertes[{j}] : texte d'alerte attendu"
                         )
+            _regle_dates(colonne, chemin, problemes)
 
     exclues = contrat.get("lignes_exclues")
     if not isinstance(exclues, list):
@@ -242,6 +278,22 @@ def _maintenant() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _colonne_contrat(colonne: dict) -> dict:
+    """Colonne du contrat. `regle_dates` n'apparaît que si une réponse existe."""
+    contrat = {
+        "nom": colonne.get("nom"),
+        "intitule": colonne.get("intitule", colonne.get("nom")),
+        "type": colonne.get("type"),
+        "role": colonne.get("role"),
+        "confiance": colonne.get("confiance"),
+        "alertes": list(colonne.get("alertes", [])),
+    }
+    regle = colonne.get("regle_dates")
+    if regle:
+        contrat["regle_dates"] = dict(regle)
+    return contrat
+
+
 def construire_contrat(
     *,
     fichier: str,
@@ -260,17 +312,7 @@ def construire_contrat(
     contrat = {
         "version": VERSION,
         "source": {"fichier": fichier, "feuille": feuille, "zone": zone},
-        "colonnes": [
-            {
-                "nom": colonne.get("nom"),
-                "intitule": colonne.get("intitule", colonne.get("nom")),
-                "type": colonne.get("type"),
-                "role": colonne.get("role"),
-                "confiance": colonne.get("confiance"),
-                "alertes": list(colonne.get("alertes", [])),
-            }
-            for colonne in colonnes
-        ],
+        "colonnes": [_colonne_contrat(colonne) for colonne in colonnes],
         "lignes_exclues": list(lignes_exclues),
         "cree_le": cree_le or _maintenant(),
     }

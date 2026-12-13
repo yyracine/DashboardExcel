@@ -93,6 +93,7 @@ type Table = {
   lignes_exclues: { ligne: number; raison: string }[];
 };
 type Choix = { intitule: string; type: string; role: string };
+type ReponseDates = { jour_mois?: string; series?: boolean };
 type Enregistrement = { version: number; nouvelle: boolean; fichier: string };
 type Validation = {
   valide: boolean;
@@ -133,6 +134,23 @@ function messageDe(probleme: unknown): string {
   return probleme instanceof Error ? probleme.message : String(probleme);
 }
 
+function texteReponse(reponse: ReponseDates): string {
+  const morceaux: string[] = [];
+  if (reponse.jour_mois) {
+    morceaux.push(
+      reponse.jour_mois === "jj/mm"
+        ? "jour puis mois (jj/mm)"
+        : "mois puis jour (mm/jj)",
+    );
+  }
+  if (reponse.series !== undefined) {
+    morceaux.push(
+      reponse.series ? "nombres lus comme dates Excel" : "nombres laissés tels quels",
+    );
+  }
+  return morceaux.join(" ; ");
+}
+
 function classeConfiance(confiance: string): string {
   if (confiance === "fiable") {
     return "badge badge-ok";
@@ -154,6 +172,8 @@ function Contenu() {
   const [chargement, setChargement] = useState("");
   const [validation, setValidation] = useState<Validation | null>(null);
   const [application, setApplication] = useState<Application | null>(null);
+  const [reponses, setReponses] = useState<Record<string, ReponseDates>>({});
+  const [noteDates, setNoteDates] = useState("");
 
   useEffect(() => {
     if (!fichier || !feuille) {
@@ -180,6 +200,8 @@ function Contenu() {
         setProfils({});
         setValidation(null);
         setApplication(null);
+        setReponses({});
+        setNoteDates("");
       })
       .catch((probleme: unknown) => setErreur(messageDe(probleme)))
       .finally(() => setChargement(""));
@@ -281,6 +303,18 @@ function Contenu() {
     );
     if (profil) {
       setProfils((actuel) => ({ ...actuel, [lettre]: profil }));
+      // Une réponse aux dates ne tient que sur une colonne de type date :
+      // changer de type la retire, et l'écran le dit (décision 44).
+      if (type !== "date" && reponses[lettre]) {
+        setReponses((actuel) => {
+          const suivant = { ...actuel };
+          delete suivant[lettre];
+          return suivant;
+        });
+        setNoteDates(
+          `La réponse aux dates de la colonne ${lettre} a été retirée : le type n'est plus « date ».`,
+        );
+      }
       return;
     }
     setChoix((actuel) => ({ ...actuel, [lettre]: avant }));
@@ -303,6 +337,7 @@ function Contenu() {
           })),
           lignes_exclues: table.lignes_exclues.map((l) => l.ligne),
           zone: zoneDemandee(),
+          dates: reponses,
         }),
       }),
     );
@@ -330,6 +365,30 @@ function Contenu() {
     );
     if (application) {
       setApplication(application);
+      const gardees = { ...reponses, [lettre]: { ...reponses[lettre], ...reponse } };
+      setReponses(gardees);
+      setNoteDates("");
+      // La réponse change la confiance et les alertes de la colonne : le
+      // serveur la reprofile tout de suite, et la ligne suit (décision 45).
+      const choixCourant = choix[lettre];
+      const profil = await lancer(`recalcul de la colonne ${lettre}`, () =>
+        appeler<Colonne>("/colonne", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            fichier,
+            feuille,
+            colonne: lettre,
+            type: choixCourant?.type,
+            role: choixCourant?.role,
+            zone: zoneDemandee(),
+            dates: gardees[lettre],
+          }),
+        }),
+      );
+      if (profil) {
+        setProfils((actuel) => ({ ...actuel, [lettre]: profil }));
+      }
     }
   }
 
@@ -633,6 +692,13 @@ function Contenu() {
                   </div>
                 </div>
               ))}
+              {noteDates && <p className="adresse">{noteDates}</p>}
+              {reponses[colonne.lettre] && (
+                <p>
+                  Réponse gardée pour cette colonne :{" "}
+                  {texteReponse(reponses[colonne.lettre])}.
+                </p>
+              )}
               {application && application.colonne === colonne.lettre && (
                 <div>
                   <p>
@@ -660,8 +726,8 @@ function Contenu() {
                     </ul>
                   )}
                   <p className="adresse">
-                    Cette réponse n&apos;est pas encore gardée : le contrat de
-                    dataset ne la contient pas encore.
+                    Cette réponse sera enregistrée avec le contrat à la
+                    validation.
                   </p>
                 </div>
               )}
@@ -738,6 +804,18 @@ function Contenu() {
                   </p>
                 ) : (
                   <p>Le contrat de dataset est valide.</p>
+                )}
+                {Object.keys(reponses).length > 0 && (
+                  <>
+                    <h3>Réponses aux dates enregistrées</h3>
+                    <ul>
+                      {Object.entries(reponses).map(([lettre, reponse]) => (
+                        <li key={lettre}>
+                          colonne {lettre} — {texteReponse(reponse)}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
                 )}
                 {versions.length > 0 && (
                   <>

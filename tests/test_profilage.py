@@ -33,6 +33,21 @@ from backend.app.profilage import (  # noqa: E402
 )
 
 
+class TestOrdreDonne(unittest.TestCase):
+    """Décision 45 : une règle de lecture connue retire l'alerte d'ambiguïté."""
+
+    def test_ordre_donne_supprime_l_alerte_d_ambiguite(self) -> None:
+        valeurs = ["03/04/2026", "05/04/2026", "15/04/2026"]
+        sans = profiler_colonne(valeurs, "Date")
+        self.assertTrue(any("ambigu" in a for a in sans["alertes"]), sans["alertes"])
+        avec = profiler_colonne(valeurs, "Date", ordre=ORDRE_MOIS)
+        self.assertFalse(any("ambigu" in a for a in avec["alertes"]), avec["alertes"])
+        # Les dates écrites restent des fautes de forme : la règle les lit, elle
+        # ne les rend pas natives.
+        self.assertEqual(avec["fautives_total"], sans["fautives_total"])
+        self.assertTrue(avec["fautives_total"] > 0)
+
+
 class TestLectureDesValeurs(unittest.TestCase):
     def test_nombres_ecrits_en_texte(self) -> None:
         self.assertEqual(nombre_ecrit("1 200,50"), 1200.5)

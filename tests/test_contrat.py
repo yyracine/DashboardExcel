@@ -72,7 +72,7 @@ def contrat_valide() -> dict:
 class TestConstruction(unittest.TestCase):
     def test_forme_du_contrat(self) -> None:
         contrat = contrat_valide()
-        self.assertEqual(contrat["version"], 1)
+        self.assertEqual(contrat["version"], 2)
         self.assertEqual(
             contrat["source"],
             {"fichier": "Ventes 2025.xlsx", "feuille": "Ventes", "zone": "A3:H4210"},
@@ -147,8 +147,14 @@ class TestRefus(unittest.TestCase):
         return valider_contrat(contrat)
 
     def test_version_inconnue(self) -> None:
-        problemes = self.modifier(["version"], 2)
+        problemes = self.modifier(["version"], 3)
         self.assertTrue(any("version" in p for p in problemes))
+
+    def test_version_1_toujours_relue(self) -> None:
+        # La version 1 a un sens connu et complet : aucune réponse aux dates.
+        contrat = contrat_valide()
+        contrat["version"] = 1
+        self.assertEqual(valider_contrat(contrat), [])
 
     def test_type_inconnu(self) -> None:
         problemes = self.modifier(["colonnes", 1, "type"], "montant")
@@ -232,6 +238,58 @@ class TestRefus(unittest.TestCase):
     def test_liste_de_colonnes_vide(self) -> None:
         problemes = self.modifier(["colonnes"], [])
         self.assertTrue(any("colonne" in p for p in problemes))
+
+
+class TestRegleDates(unittest.TestCase):
+    """Décision 44 : la réponse aux dates vit dans la colonne, en version 2."""
+
+    def contrat(self, **colonne_date) -> dict:
+        base = colonne(
+            nom="Date", intitule="Date", type="date", role="date", confiance="fiable"
+        )
+        base.update(colonne_date)
+        return construire_contrat(
+            fichier="Ventes 2025.xlsx",
+            feuille="Ventes",
+            zone="A3:H4210",
+            colonnes=[base],
+            cree_le=CREE_LE,
+        )
+
+    def test_regle_absente_par_defaut(self) -> None:
+        self.assertNotIn("regle_dates", self.contrat()["colonnes"][0])
+
+    def test_regle_acceptee_et_relue(self) -> None:
+        contrat = self.contrat(regle_dates={"jour_mois": "mm/jj", "series": True})
+        self.assertEqual(contrat["version"], 2)
+        self.assertEqual(
+            contrat["colonnes"][0]["regle_dates"],
+            {"jour_mois": "mm/jj", "series": True},
+        )
+        with tempfile.TemporaryDirectory() as dossier:
+            chemin = enregistrer_contrat(contrat, dossier=dossier)
+            self.assertEqual(charger_contrat(chemin), contrat)
+
+    def test_regle_sur_une_colonne_non_date_refusee(self) -> None:
+        contrat = self.contrat(regle_dates={"jour_mois": "jj/mm"})
+        contrat["colonnes"][0]["type"] = "texte"
+        problemes = valider_contrat(contrat)
+        self.assertTrue(any("regle_dates" in p for p in problemes), problemes)
+        self.assertTrue(any("type date" in p for p in problemes))
+
+    def test_regle_inconnue_refusee(self) -> None:
+        for regle in (
+            {"jour_mois": "aa/bb"},
+            {"series": "oui"},
+            {},
+            {"autre": 1},
+        ):
+            contrat = self.contrat()
+            contrat["colonnes"][0]["regle_dates"] = regle
+            problemes = valider_contrat(contrat)
+            self.assertTrue(
+                any("regle_dates" in p for p in problemes), (regle, problemes)
+            )
 
 
 class TestSauvegarde(unittest.TestCase):

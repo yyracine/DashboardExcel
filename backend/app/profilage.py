@@ -283,6 +283,7 @@ def profiler_colonne(
     numeros: Sequence[int] | None = None,
     limite: int = LIMITE_EXEMPLES,
     type_impose: str | None = None,
+    ordre: str | None = None,
 ) -> dict:
     """Profil d'une colonne. `valeurs` arrive dans l'ordre des lignes de données.
 
@@ -294,6 +295,9 @@ def profiler_colonne(
     demande tout, pour donner la raison de chaque valeur qu'il affiche.
     `type_impose` remplace le type majoritaire par le type choisi par
     l'utilisateur (tâche T1.9) : les fautes sont alors celles de ce type.
+    `ordre` est la réponse jour/mois déjà donnée (décision 45) : les dates ne
+    sont plus ambiguës, donc l'alerte qui les dit indiscernables disparaît.
+    Elles restent des dates écrites en texte, donc des fautes de forme.
     """
     if type_impose is not None and type_impose not in TYPES:
         raise ValueError(f"type inconnu : {type_impose!r}")
@@ -324,11 +328,17 @@ def profiler_colonne(
         valeur_frequente = next(v for n, v in utiles if normaliser(v) == cle)
         frequente = {"valeur": texte(valeur_frequente), "occurrences": len(numeros)}
 
-    ambiguës = [
-        (n, v)
-        for n, v in utiles
-        if isinstance(v, str) and (date_ecrite(v) or (None, False))[1]
-    ]
+    # Une réponse jour/mois lève l'ambiguïté : la colonne a une règle de
+    # lecture, il n'y a plus rien d'indiscernable à signaler.
+    ambiguës = (
+        []
+        if ordre is not None
+        else [
+            (n, v)
+            for n, v in utiles
+            if isinstance(v, str) and (date_ecrite(v) or (None, False))[1]
+        ]
+    )
 
     alertes: list[str] = []
     if not valeurs:

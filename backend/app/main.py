@@ -14,7 +14,7 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from . import config, contrat, ecran, validation
 from .contrat import EnregistrementRefuse
@@ -62,6 +62,20 @@ class ChoixColonne(BaseModel):
     role: str | None = None
 
 
+class ReponseDate(BaseModel):
+    """Réponse aux dates d'une colonne (décisions 44 et 45).
+
+    Un champ absent n'est pas une réponse. Une clé inconnue est refusée, comme
+    dans le contrat : les deux routes qui reçoivent une réponse refusent donc
+    la même chose.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    jour_mois: str | None = None
+    series: bool | None = None
+
+
 class ProfilDemande(BaseModel):
     """Demande de recalcul du profil d'une colonne pour un type et un rôle choisis."""
 
@@ -71,6 +85,7 @@ class ProfilDemande(BaseModel):
     type: str
     role: str | None = None
     zone: ZoneChoisie | None = None
+    dates: ReponseDate | None = None
 
 
 class ValidationColonnes(BaseModel):
@@ -81,6 +96,7 @@ class ValidationColonnes(BaseModel):
     colonnes: list[ChoixColonne] | None = None
     lignes_exclues: list[int] | None = None
     zone: ZoneChoisie | None = None
+    dates: dict[str, ReponseDate] | None = None
 
 
 class ReponsesDates(BaseModel):
@@ -197,6 +213,9 @@ def colonne_recalculee(demande: ProfilDemande) -> dict:
             demande.type,
             demande.role,
             zone=_zone(demande.zone),
+            reponses=(
+                demande.dates.model_dump(exclude_none=True) if demande.dates else None
+            ),
         )
     except FichierRefuse as erreur:
         return _reponse_refus(erreur)
@@ -216,6 +235,10 @@ def colonnes_validees(choix: ValidationColonnes) -> dict:
             colonnes=[c.model_dump() for c in choix.colonnes or []],
             lignes_exclues=choix.lignes_exclues,
             zone=_zone(choix.zone),
+            dates={
+                lettre: reponse.model_dump(exclude_none=True)
+                for lettre, reponse in (choix.dates or {}).items()
+            },
         )
     except FichierRefuse as erreur:
         return _reponse_refus(erreur)

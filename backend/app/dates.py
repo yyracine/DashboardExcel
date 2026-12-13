@@ -78,12 +78,20 @@ def analyser_colonne(
     intitule: str = "",
     premiere_ligne: int = 1,
     numeros: list[int] | None = None,
+    reponses: dict | None = None,
 ) -> dict:
     """Faits d'une colonne de dates et questions à poser. Aucune conversion.
 
     `numeros` sert quand les lignes ne se suivent pas (une ligne vide écartée
     au milieu) : chaque exemple porte alors son vrai numéro de ligne.
+
+    `reponses` porte une réponse déjà donnée (`jour_mois`, `series`) : la
+    question correspondante n'est plus posée, et une date ambiguë répondue ne
+    compte plus comme ambiguë (décision 45). Sans réponse, les faits sont ceux
+    du fichier brut.
     """
+    ordre = (reponses or {}).get("jour_mois")
+    series_repondue = (reponses or {}).get("series")
     if numeros is None:
         numeros = list(range(premiere_ligne, premiere_ligne + len(valeurs)))
     dates_reelles = 0
@@ -98,10 +106,10 @@ def analyser_colonne(
         if isinstance(valeur, (datetime, date)):
             dates_reelles += 1
             continue
-        lue = date_ecrite(valeur)
+        lue = date_ecrite(valeur, ordre or ORDRE_JOUR)
         if lue is not None:
             dates_texte += 1
-            if lue[1]:
+            if lue[1] and ordre is None:
                 ambigues.append((numero, valeur))
             continue
         if lire_serie(valeur, epoch) is not None:
@@ -124,7 +132,7 @@ def analyser_colonne(
                 ],
             }
         )
-    if series and (dates_reelles or dates_texte):
+    if series and (dates_reelles or dates_texte) and series_repondue is None:
         questions.append(
             {
                 "type": "series",

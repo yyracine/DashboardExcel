@@ -56,6 +56,25 @@ VALEURS = [
 ]
 
 
+class TestReponsesDonnees(unittest.TestCase):
+    """Décision 45 : une réponse donnée retire sa question et son ambiguïté."""
+
+    def test_sans_reponse_les_deux_questions(self) -> None:
+        faits = analyser_colonne(VALEURS, BASE_1900)
+        self.assertEqual([q["type"] for q in faits["questions"]], ["jour_mois", "series"])
+        self.assertEqual(faits["ambigues"], 1)
+
+    def test_reponse_jour_mois_leve_l_ambiguite(self) -> None:
+        faits = analyser_colonne(VALEURS, BASE_1900, reponses={"jour_mois": ORDRE_MOIS})
+        self.assertEqual(faits["ambigues"], 0)
+        self.assertEqual([q["type"] for q in faits["questions"]], ["series"])
+
+    def test_reponse_series_retire_sa_question(self) -> None:
+        faits = analyser_colonne(VALEURS, BASE_1900, reponses={"series": True})
+        self.assertEqual([q["type"] for q in faits["questions"]], ["jour_mois"])
+        self.assertEqual(faits["ambigues"], 1)
+
+
 class TestLireSerie(unittest.TestCase):
     def test_numero_de_serie_ordinaire(self) -> None:
         # 46 093 jours après le 30/12/1899 : le 12 mars 2026, calculé sans openpyxl.

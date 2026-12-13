@@ -218,6 +218,22 @@ Mesure sur `PANNES.xlsx`, feuille `Pannes`, API relancée : première validation
 
 Limites : la réponse aux dates n'est toujours pas gardée (elle demanderait une clé de plus, donc une version 2 du schéma) ; aucune route de retour arrière ; l'écran n'a pas été revu à l'écran après ce changement.
 
+### 5 duodecies. T1.11 (suite) — la réponse aux dates dans le contrat (13/12/2026)
+
+Le schéma du contrat passe en **version 2** : une colonne peut porter `regle_dates` (`jour_mois`, `series`), seulement si son type est `date`. Un contrat version 1 reste relu, avec son sens de l'époque : aucune réponse aux dates. `POST /colonnes` reçoit `dates`, refuse une réponse sur une colonne absente ou non date avec une phrase qui nomme la colonne, et l'écrit dans le contrat. L'écran E3 garde chaque réponse, l'envoie à la validation, l'affiche sous le contrat, et la retire quand le type de la colonne change en le disant (décision 44).
+
+Mesure sur `04-dates-ambigues.xlsx`, feuille `Relevés`, dossier de contrats temporaire : `POST /colonnes` avec `dates: {"A": {"jour_mois": "mm/jj"}}` rend `valide: true`, un contrat version 2 dont la colonne `A` porte `regle_dates: {"jour_mois": "mm/jj"}`, écrit en `v1.json`. Une réponse sur la colonne `B` (texte) est refusée : « colonne B : la réponse aux dates ne s'applique qu'à une colonne de type date, pas « texte » ». L'ancien `contrats/pannes-pannes/v1.json`, version 1, se relit sans erreur. Suite : 243 tests OK, `next build` OK, `etat_phase0.py` code 0.
+
+Limites : l'écran n'a pas de test automatique et n'a pas été revu à l'écran après ce changement ; rejouer un contrat sur un fichier de même structure reste la tâche T1.13.
+
+### 5 terdecies. T1.11 (suite) — la réponse reprofile la colonne (13/12/2026)
+
+Une réponse aux dates ne se contente plus d'être enregistrée : la colonne est reprofilée avec sa règle. `dates.analyser_colonne` reçoit `reponses` (plus de question déjà répondue, plus d'ambiguïté comptée), `profilage.profiler_colonne` reçoit `ordre` (plus d'alerte « dates ambiguës »), `validation._colonne` reçoit `reponses`, `valider_fichier` reprofile la colonne avec sa règle avant les conflits et le contrat, et `POST /colonne` reçoit `dates` pour que la ligne change à la réponse. Les dates écrites restent des fautes de forme : la confiance passe de `ambigu` à `à vérifier` (décision 45).
+
+Mesure sur `04-dates-ambigues.xlsx` / `Relevés` : avant la réponse, `ambigu` avec l'alerte « dates ambiguës jour/mois : 15 — … indiscernables » ; après `mm/jj`, `à vérifier` avec la seule alerte « 18 valeur(s) fautive(s) ». Contrat version 2 avec `regle_dates`, historique de 1 à 2. À l'écran, la ligne de la colonne `A` affiche « à vérifier » et « 1 » alerte dès la réponse. Suite : 249 tests OK, `next build` OK, `etat_phase0.py` code 0.
+
+Limites : une réponse « oui » sur les numéros de série ne bloque plus une colonne `date`, mais le profil les compte encore comme fautes de forme ; la conversion effective reste T1.13 ; la page n'a pas de test.
+
 ## 6. Les décisions, en bref
 
 Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le travail quotidien :
@@ -252,7 +268,9 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 - §40 : un conflit bloquant est un choix que la colonne ne peut pas tenir (type `date` sans date lisible, mesure non numérique, rôle date sur un autre type) ; une colonne ignorée ne bloque rien ; le serveur rend le conflit **et son message**, l'écran désactive le bouton, et la validation refuse sans l'écran ; un rôle inconnu est refusé (code `role`).
 - §41 : dix classeurs **fabriqués** éprouvent la détection (`scripts/generer_classeurs.py`, dossier `corpus/phase-0/classeurs-fabriques/`, graine fixe, provenance dans les propriétés). Ils ne comptent **pas** comme les fichiers réels de la décision 16 : `etat_phase0.py` affiche toujours 5/15.
 - §42 : chaque classeur fabriqué a son gabarit de vérité terrain (`tests/verite-terrain/11-…` à `20-…`), écrit d'après `scripts/generer_classeurs.py` et non d'après la sortie du détecteur ; la mesure du dossier sort en **code 0** (83 concordances, 0 écart), sans prouver la détection sur de vrais fichiers.
-- §43 : le contrat s'enregistre en versions numérotées, un dossier par dataset (`contrats/<fichier>-<feuille>/vN.json`) ; aucune version n'est réécrite, un contrat identique au dernier n'en crée pas, une version illisible est listée avec son problème ; `POST /colonnes` enregistre et rend l'historique. La réponse aux dates reste hors du contrat.
+- §43 : le contrat s'enregistre en versions numérotées, un dossier par dataset (`contrats/<fichier>-<feuille>/vN.json`) ; aucune version n'est réécrite, un contrat identique au dernier n'en crée pas, une version illisible est listée avec son problème ; `POST /colonnes` enregistre et rend l'historique.
+- §44 : la réponse aux dates entre dans le contrat, par colonne (`regle_dates`, facultative, seulement sur une colonne `date`), et le schéma passe en **version 2** ; la version 1 reste relue (« aucune réponse enregistrée »), la version 3 et au-delà est refusée. L'écran envoie ses réponses avec la validation et les affiche.
+- §45 : une réponse aux dates reprofile sa colonne : plus de question ni d'ambiguïté comptée, l'alerte « dates ambiguës » disparaît, les dates écrites restent des fautes de forme, et la ligne de l'écran est redemandée dès la réponse ; `POST /colonne` reçoit `dates`.
 - `AGENT.md` §8 : `RESUME.md` ne cite **aucun hash de commit fixe** ; on écrit `git log -1 --oneline`, et « voir la page Actions » pour la CI. Seul le journal des sessions cite des hashes, car ils racontent un événement passé.
 
 ## 7. Historique des sessions
@@ -261,6 +279,8 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 |---|---|
 | 13/12/2026 | **T1.11** : persistance et versionnement du contrat. `contrat.enregistrer_version` (dossier `contrats/<fichier>-<feuille>/`, `vN.json`, aucune réécriture, contrat identique au dernier non dupliqué), `lister_versions`, `charger_version`, `nom_dossier_contrat` ; `_ecrire` partagé avec `enregistrer_contrat`. `POST /colonnes` enregistre le contrat valide et rend `enregistrement` puis `versions`. L'écran E3 affiche le numéro et l'historique reçu. `DECISIONS.md` §43, 12 tests dans `test_contrat.py`, 3 dans `test_validation.py`. Mesure réelle sur `PANNES.xlsx` : v1 écrite, seconde validation `nouvelle: false`, historique à une version. Suite : 233 tests OK, `next build` OK, `etat_phase0.py` code 0. |
 | 13/12/2026 | Commit `6a6f9e9` (T1.11, 8 fichiers) poussé ; CI verte (run 49164702820, conclusion `success`). Les gabarits `01`, `05` et `06` sont restés hors index. |
+| 13/12/2026 | **Décision 45** : une réponse aux dates reprofile sa colonne. `dates.analyser_colonne` et `profilage.profiler_colonne` acceptent la réponse, `validation._colonne` et `valider_fichier` reprofilent la colonne avec sa règle, `POST /colonne` reçoit `dates`, l'écran redemande la ligne à la réponse. Mesure sur `04-dates-ambigues.xlsx` : `ambigu` → `à vérifier`, l'alerte d'ambiguïté disparaît, le contrat reste version 2. Suite : 249 tests OK, `next build` OK, `etat_phase0.py` code 0. |
+| 13/12/2026 | **T1.11 (suite), décision 44** : `regle_dates` par colonne, schéma en version 2, version 1 toujours relue. `contrat.VERSION = 2`, `VERSIONS_LUES`, `_regle_dates`, `_colonne_contrat` ; `validation._regles_dates` et `dates` dans `valider_fichier` ; `ReponseDate` et `dates` dans `POST /colonnes` ; l'écran garde, envoie et affiche les réponses, et les retire quand le type change. Mesure sur `04-dates-ambigues.xlsx` : contrat version 2 avec `regle_dates`, réponse sur une colonne texte refusée, ancien contrat v1 relu. Suite : 243 tests OK, `next build` OK, `etat_phase0.py` code 0. |
 | 08/12/2026 | Socle : backend `/health`, page Next, `requirements.txt`, `.venv`. T0.3 à T0.5. |
 | 08/12/2026 | `scripts/inventaire.py` et ses tests : CSV, dates 1904, formules sans valeur, masquage, chemins relatifs, verrou Excel. Décisions 9 à 22. |
 | 08/12/2026 | CI GitHub Actions (Décision 23). Corpus : 4 classeurs réels + 4 fiches. `scripts/etat_phase0.py` (décision 14) ; gel de la phase 1 (décision 24). |
@@ -305,7 +325,7 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 1. **Remplir les quatre gabarits réels encore vides** (MASSE SALARIALE, MENAGER, PANNES, SALARIES), à la main et classeur ouvert : sans eux, `scripts/mesurer_detection.py` reste en code 2 et T1.1 ne peut pas être déclarée bonne.
 2. **Augmenter le corpus réel vers 15 classeurs** (décision 16) avant de conclure sur la détection. Dix classeurs d'épreuve existent (décision 41) et chacun a maintenant son gabarit (décision 42, mesure du dossier en code 0), mais ils sont inventés : ils ne remplacent aucun fichier réel.
 3. **T1.3 et T1.4 sont faites** : contrat de dataset (décision 32), import et liste des feuilles avec refus nommés (décision 33).
-4. **T1.5 à T1.11 sont faites** : lignes vides et colonnes (décision 34), écran E2 et correction de zone (décision 35), dates et numéros de série (décision 36), écran E3 de validation des colonnes (décision 37), recalcul du profil pour le type choisi (décision 39), règles bloquantes et messages (décision 40), contrat enregistré en versions numérotées (décision 43). La suite de la phase 1 : **T1.12** (exclusion de lignes par vous), puis **T1.13** (test de bout en bout sur tout le corpus). Reste ouvert dans T1.11 : garder la réponse aux dates, ce qui demande une version 2 du schéma du contrat.
+4. **T1.5 à T1.11 sont faites** : lignes vides et colonnes (décision 34), écran E2 et correction de zone (décision 35), dates et numéros de série (décision 36), écran E3 de validation des colonnes (décision 37), recalcul du profil pour le type choisi (décision 39), règles bloquantes et messages (décision 40), contrat enregistré en versions numérotées (décision 43). La suite de la phase 1 : **T1.12** (exclusion de lignes par vous), puis **T1.13** (test de bout en bout sur tout le corpus). La réponse aux dates entre dans le contrat avec la version 2 du schéma (décision 44), et elle reprofile sa colonne (décision 45) : faites le 13/12/2026, l'écran les envoie et les affiche.
 5. Après chaque étape : `.venv/Scripts/python scripts/etat_phase0.py; echo "CODE=$?"` doit rester à **0**, et la suite de tests doit passer.
 
 ## 9. Ce qui est modifié et non commité (au 13/12/2026)
@@ -316,7 +336,7 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
  M tests/verite-terrain/06-sous-totaux-au-milieu.json (rempli par l'utilisateur)
 ```
 
-T1.1 à T1.11 sont commités et poussés. Les dix classeurs d'épreuve (décision 41), leurs dix gabarits (décision 42), le générateur, le `.gitignore`, le `--dossier` relatif de `mesurer_detection.py` et les deux notices sont commités et poussés, avec la relecture de T1.10. La CI se lit sur la page Actions du dépôt ; `git log -1 --oneline` donne le dernier commit.
+T1.1 à T1.11 sont commités et poussés, décisions 44 et 45 comprises. Les dix classeurs d'épreuve (décision 41), leurs dix gabarits (décision 42), le générateur, le `.gitignore`, le `--dossier` relatif de `mesurer_detection.py` et les deux notices sont commités et poussés, avec la relecture de T1.10. La CI se lit sur la page Actions du dépôt ; `git log -1 --oneline` donne le dernier commit.
 
 Ces trois fichiers appartiennent à l'utilisateur : ne pas les committer sans demande explicite (`AGENT.md` §3).
 

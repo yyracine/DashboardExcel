@@ -992,3 +992,94 @@ La décision 32 a posé la sauvegarde d'un contrat : un fichier JSON, jamais éc
 Sur le vrai classeur `PANNES.xlsx`, feuille `Pannes`, avec l'API relancée : première validation → `{"version": 1, "nouvelle": true, "fichier": "v1.json"}` ; seconde validation des mêmes choix → `{"version": 1, "nouvelle": false}` ; `versions` → une version, `cree_le` 2026-12-13T21:04:15Z, 8 colonnes, 0 ligne exclue. Le fichier écrit est `contrats/pannes-pannes/v1.json`.
 
 **Limites** : 12 tests dans `test_contrat.py` couvrent la première version, le contrat identique, la version suivante, la liste, une version illisible, une dernière version illisible qui n'empêche pas d'écrire, une version absente, l'absence d'historique, le nom de dossier par feuille, le refus de deux datasets au même dossier et le contrat invalide qui n'écrit rien ; 3 tests dans `test_validation.py` couvrent la route qui enregistre, la double validation et le refus qui n'écrit rien. L'écran n'a pas de test automatique : il n'a pas été revu à l'écran après ce changement.
+
+## 44. La réponse aux dates entre dans le contrat, avec la version 2 du schéma
+
+La décision 43 a laissé un point ouvert : la réponse aux dates (jour/mois, numéros de série) vit dans la page et s'applique à l'aperçu, mais elle n'est pas gardée. Or cette réponse change les valeurs lues : `03/04/2026` devient le 3 avril ou le 4 mars selon elle. Un contrat qui ne la porte pas décrit un dataset dont les dates dépendent d'une réponse perdue.
+
+**Options**
+
+| Option | Conséquence |
+|---|---|
+| Ne rien garder, reposer la question à chaque session | Le même fichier peut donner des dates différentes sans cause visible, et un contrat enregistré ne se rejoue pas à l'identique (critère E1). |
+| Garder la réponse dans un fichier à côté du contrat | Deux sources de vérité pour un même dataset, et le contrat affirmerait décrire le fichier en taisant la règle qui change ses valeurs. |
+| La garder dans le contrat, avec une version 2 du schéma | Une seule source de vérité, un contrat rejouable. Coût : le schéma change, et les contrats déjà écrits doivent rester lisibles. |
+
+**Décision** : la réponse aux dates entre dans le contrat, par colonne, et le schéma passe en version 2.
+
+```json
+"colonnes": [
+  {
+    "nom": "DATE", "intitule": "DATE", "type": "date", "role": "date",
+    "confiance": "fiable", "alertes": [],
+    "regle_dates": { "jour_mois": "jj/mm", "series": true }
+  }
+]
+```
+
+- `regle_dates` est **facultative** : une colonne sans question n'en porte pas. Quand elle est là, elle porte au moins une des deux clés, et seulement celles que vous avez répondues.
+- `jour_mois` vaut `jj/mm` ou `mm/jj` ; `series` vaut `true` ou `false`. Le vocabulaire est celui de `profilage.ORDRES` et de `dates.appliquer`, importé et non recopié : une réponse que la lecture refuse ne peut pas entrer dans le contrat.
+- `regle_dates` n'a de sens que sur une colonne de **type `date`**. Sur un autre type, le contrat la refuse avec son chemin (`colonnes[2].regle_dates`) : une règle de lecture de dates sur une colonne de texte ne s'applique à rien, et la garder promettrait un effet qu'elle n'a pas.
+- `VERSION` passe à **2**. `construire_contrat` écrit toujours la version courante.
+- `valider_contrat` accepte la version **1 et la version 2**. La version 1 a un sens connu et complet : « aucune réponse aux dates n'a été enregistrée ». Ce n'est pas une version inconnue, donc la règle de la décision 32 (« une version différente de 1 est refusée ») devient : une version **connue** est relue, une version inconnue (3 et au-delà) est refusée. Refuser la version 1 rendrait illisible le contrat déjà écrit aujourd'hui, sans rien protéger.
+- L'écran envoie ses réponses avec la validation (`POST /colonnes` reçoit `dates`), et les affiche dans le contrat. `POST /dates` reste : il sert à l'aperçu, avant la validation.
+- Rejouer un contrat sur un fichier de même structure (critère E1) est la tâche T1.13 : le contrat porte désormais la règle, la lecture l'appliquera.
+
+**Conséquences assumées**
+
+- L'historique mélange des contrats version 1 et version 2. C'est visible : chaque fichier porte sa version, et `lister_versions` les rend telles quelles.
+- Une réponse donnée puis abandonnée (le type de la colonne change ensuite) ne peut pas être enregistrée en silence : le contrat refuse une `regle_dates` sur une colonne qui n'est plus `date`. L'écran doit donc retirer la réponse quand le type change, et le dire. Ce point est du codage, pas de la décision.
+- La réponse est liée au dataset, pas au fichier : deux feuilles du même classeur peuvent répondre différemment, et chacune a son contrat.
+- Un contrat version 1 relu ne dit pas « pas de réponse » : il ne dit rien des dates. La différence entre « aucune question posée » et « question posée sans réponse » n'est pas dans le contrat, et n'a pas besoin d'y être : sans réponse, aucune conversion n'a eu lieu.
+
+**Résultat mesuré**
+
+```
+.venv/Scripts/python -m unittest discover -s tests; echo "CODE=$?"
+```
+
+243 tests OK, `next build` OK, `etat_phase0.py` code 0. Sur le vrai kit, `04-dates-ambigues.xlsx` feuille `Relevés`, avec l'API relancée et un dossier de contrats temporaire : `POST /colonnes` avec `dates: {"A": {"jour_mois": "mm/jj"}}` rend `valide: true`, un contrat **version 2** dont la colonne `A` porte `regle_dates: {"jour_mois": "mm/jj"}`, et l'écrit en `v1.json`. La même route avec une réponse sur la colonne `B` (texte) refuse : « colonne B : la réponse aux dates ne s'applique qu'à une colonne de type date, pas « texte » ». L'ancien contrat `contrats/pannes-pannes/v1.json`, version 1, se relit sans erreur : version 1, feuille `Pannes`, 8 colonnes.
+
+**Limites** : 5 tests dans `test_contrat.py` (version 1 relue, règle absente, règle acceptée et relue, règle sur une colonne non date, règle inconnue) et 5 dans `test_validation.py` (réponse enregistrée, colonne non date, colonne absente, réponse vide, route qui transmet). L'écran n'a pas de test automatique : il compile, il n'a pas été revu à l'écran après ce changement.
+
+## 45. Une réponse aux dates reprofile la colonne : l'ambiguïté s'efface, les fautes restent
+
+La décision 44 a mis la réponse aux dates dans le contrat. Mais la confiance et les alertes de la colonne étaient encore celles du fichier brut : sur `04-dates-ambigues.xlsx`, le contrat portait `"confiance": "ambigu"` et l'alerte « dates ambiguës jour/mois : 15 — jour et mois tous deux ≤ 12, indiscernables », juste à côté de `"regle_dates": {"jour_mois": "mm/jj"}` qui lève cette ambiguïté. Deux phrases qui se contredisent, signalées par vous.
+
+**Options**
+
+| Option | Conséquence |
+|---|---|
+| Laisser tel quel | Le contrat dit à la fois « je ne sais pas lire ces dates » et « voici comment je les lis ». |
+| Reprofiler la colonne avec la règle | La confiance et les alertes décrivent ce que l'application sait vraiment. Les dates écrites restent des fautes de forme (décision 39). |
+| Convertir les valeurs et profiler le résultat | La colonne deviendrait `fiable` et les fautes de forme disparaîtraient : le contrat cacherait que le fichier écrit ses dates en texte. |
+
+**Décision** : la colonne est reprofilée avec sa règle, dès que la règle existe.
+
+- `dates.analyser_colonne` reçoit `reponses` : une date ambiguë avec une réponse jour/mois ne compte plus comme ambiguë, et la question correspondante n'est plus posée ; une réponse sur les numéros de série retire sa question.
+- `profilage.profiler_colonne` reçoit `ordre` : quand l'ordre de lecture est connu, l'alerte « dates ambiguës jour/mois » disparaît. Les fautes, elles, ne bougent pas : une date écrite en texte reste une faute de forme (décision 39), la règle dit comment la lire, pas qu'elle est native.
+- `validation._colonne` reçoit `reponses` et calcule la confiance et les alertes sur ce profil : `ambigu` tombe, `à vérifier` reste quand il y a des fautes.
+- `valider_fichier` reprofile la colonne avec sa règle **avant** les conflits bloquants et le contrat : `regle_dates`, la confiance et les alertes décrivent le même état. Une réponse « oui » sur les numéros de série compte comme des dates lisibles pour le conflit « le type date ne lit aucune date ».
+- `POST /colonne` reçoit `dates`, typé `ReponseDate` comme dans `POST /colonnes` : les deux routes refusent la même chose (clé inconnue refusée par `extra="forbid"`, `jour_mois` texte, `series` booléen). L'écran E3 redemande le profil de la colonne dès que vous répondez, donc la ligne du tableau change tout de suite, pas seulement au contrat.
+
+**Résultat mesuré**
+
+Sur `04-dates-ambigues.xlsx`, feuille `Relevés`, API relancée :
+
+| Moment | Confiance | Alertes |
+|---|---|---|
+| Avant la réponse | `ambigu` | « dates ambiguës jour/mois : 15 — … indiscernables », « 18 valeur(s) fautive(s) : … » |
+| Après la réponse `mm/jj` | `à vérifier` | « 18 valeur(s) fautive(s) : ligne 2 « 03/04/2026 », … » |
+
+Le contrat enregistré est en version 2, colonne `A` avec `"confiance": "à vérifier"`, `"regle_dates": {"jour_mois": "mm/jj"}`, et l'historique du dataset passe de la version 1 à la version 2.
+
+Suite complète : 249 tests OK, `next build` OK, `etat_phase0.py` code 0. À l'écran, la ligne de la colonne `A` affiche « à vérifier » et « 1 » alerte dès la réponse, et le contrat montre la règle et la confiance recalculée.
+
+**Conséquences assumées**
+
+- `à vérifier` après la réponse n'est pas un défaut : 18 dates sont écrites en texte. La règle les rend lisibles, pas natives.
+- Une réponse « oui » sur les numéros de série ne bloque plus une colonne de type date, mais le profil compte encore ces nombres comme fautes (« valeur non date dans une colonne de dates »), par la même règle de forme. Aucun classeur d'essai n'en contient : c'est une règle écrite, pas un cas mesuré.
+- La conversion effective des valeurs reste à faire (T1.13) : le contrat porte la règle, le profil dit ce qu'elle permet, mais aucune ligne n'est encore convertie pour un dashboard.
+- Le profil de la ligne est redemandé à chaque réponse : une lecture de plus, non mesurée en durée.
+
+**Limites** : 3 tests dans `test_dates.py` (sans réponse, réponse jour/mois, réponse séries), 1 dans `test_profilage.py` (l'alerte d'ambiguïté s'efface, les fautes restent), 2 dans `test_validation.py` (confiance et alertes du contrat après la réponse ; les deux routes refusent une clé inconnue dans la réponse). L'écran n'a pas de test automatique : il a été vu à l'écran après ce changement, pas couvert par un test.

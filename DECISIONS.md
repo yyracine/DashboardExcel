@@ -1073,7 +1073,7 @@ Sur `04-dates-ambigues.xlsx`, feuille `Relevés`, API relancée :
 
 Le contrat enregistré est en version 2, colonne `A` avec `"confiance": "à vérifier"`, `"regle_dates": {"jour_mois": "mm/jj"}`, et l'historique du dataset passe de la version 1 à la version 2.
 
-Suite complète : 249 tests OK, `next build` OK, `etat_phase0.py` code 0. À l'écran, la ligne de la colonne `A` affiche « à vérifier » et « 1 » alerte dès la réponse, et le contrat montre la règle et la confiance recalculée.
+Suite complète : 250 tests OK, `next build` OK, `etat_phase0.py` code 0. À l'écran, la ligne de la colonne `A` affiche « à vérifier » et « 1 » alerte dès la réponse, et le contrat montre la règle et la confiance recalculée.
 
 **Conséquences assumées**
 
@@ -1082,4 +1082,6 @@ Suite complète : 249 tests OK, `next build` OK, `etat_phase0.py` code 0. À l'�
 - La conversion effective des valeurs reste à faire (T1.13) : le contrat porte la règle, le profil dit ce qu'elle permet, mais aucune ligne n'est encore convertie pour un dashboard.
 - Le profil de la ligne est redemandé à chaque réponse : une lecture de plus, non mesurée en durée.
 
-**Limites** : 3 tests dans `test_dates.py` (sans réponse, réponse jour/mois, réponse séries), 1 dans `test_profilage.py` (l'alerte d'ambiguïté s'efface, les fautes restent), 2 dans `test_validation.py` (confiance et alertes du contrat après la réponse ; les deux routes refusent une clé inconnue dans la réponse). L'écran n'a pas de test automatique : il a été vu à l'écran après ce changement, pas couvert par un test.
+**Correction du 13/12/2026 — une réponse inconnue est refusée par les deux routes.** `POST /colonne` recevait `dates` sans vérifier la valeur : `jour_mois: "aa/bb"` se lisait comme `jj/mm` en silence, alors que `POST /colonnes` la refusait par le contrat. La vérification vit maintenant dans `dates.verifier_reponses`, appelée par `dates.appliquer`, `validation.profil_type` et `validation._regles_dates` : `POST /dates`, `POST /colonne` et `POST /colonnes` rendent 400, code `reponse`, « « aa/bb » n'est pas un ordre de lecture : jj/mm ou mm/jj ». Un test compare les trois messages, caractère pour caractère.
+
+**Limites** : 3 tests dans `test_dates.py` (sans réponse, réponse jour/mois, réponse séries), 1 dans `test_profilage.py` (l'alerte d'ambiguïté s'efface, les fautes restent), 3 dans `test_validation.py` (confiance et alertes du contrat après la réponse ; les deux routes refusent une clé inconnue dans la réponse ; les deux routes refusent un ordre inconnu avec la phrase de `dates.appliquer`). L'écran n'a pas de test automatique : il a été vu à l'écran après ce changement, pas couvert par un test.

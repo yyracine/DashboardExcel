@@ -191,6 +191,27 @@ def _conversion(numero: int, avant: object, apres: date, regle: str) -> dict:
     }
 
 
+def verifier_reponses(reponses: dict | None) -> None:
+    """Vérifie une réponse aux dates. Lève `FichierRefuse` si elle est inconnue.
+
+    Une seule vérification pour tout le produit : `appliquer`, `POST /dates`,
+    `POST /colonne` et `POST /colonnes` refusent donc la même valeur avec la
+    même phrase. Une réponse inconnue ne doit pas passer pour « pas encore
+    répondu ».
+    """
+    ordre = (reponses or {}).get("jour_mois")
+    if ordre is not None and ordre not in ORDRES:
+        raise FichierRefuse(
+            "reponse",
+            f"« {ordre} » n'est pas un ordre de lecture : {' ou '.join(ORDRES)}",
+        )
+    series = (reponses or {}).get("series")
+    if series is not None and not isinstance(series, bool):
+        raise FichierRefuse(
+            "reponse", "la réponse aux numéros de série vaut oui ou non"
+        )
+
+
 def appliquer(
     valeurs: list,
     epoch: datetime,
@@ -203,18 +224,9 @@ def appliquer(
     (`True`, `False` ou `None`). Une réponse absente n'est pas une réponse
     par défaut : la valeur reste telle quelle, avec sa raison.
     """
+    verifier_reponses(reponses)
     ordre = reponses.get("jour_mois")
-    if ordre is not None and ordre not in ORDRES:
-        # Une réponse inconnue ne doit pas passer pour « pas encore répondu ».
-        raise FichierRefuse(
-            "reponse",
-            f"« {ordre} » n'est pas un ordre de lecture : {' ou '.join(ORDRES)}",
-        )
     series = reponses.get("series")
-    if series is not None and not isinstance(series, bool):
-        raise FichierRefuse(
-            "reponse", "la réponse aux numéros de série vaut oui ou non"
-        )
 
     conversions: list[dict] = []
     restantes: list[dict] = []

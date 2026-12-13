@@ -48,7 +48,7 @@ from typing import Sequence
 from openpyxl.utils import column_index_from_string, get_column_letter
 
 from backend.app.contrat import ROLES, ContratInvalide, construire_contrat
-from backend.app.dates import analyser_colonne
+from backend.app.dates import analyser_colonne, verifier_reponses
 from backend.app.detection import A_VERIFIER, AMBIGU, FIABLE
 from backend.app.ecran import CHAMPS, lire_fichier
 from backend.app.importation import FichierRefuse
@@ -420,6 +420,9 @@ def profil_type(
         raise FichierRefuse("type", _erreur_type(type_impose))
     if role is not None and role not in ROLES:
         raise FichierRefuse("role", _erreur_role(role))
+    # Une réponse aux dates inconnue est refusée ici comme par `POST /dates` et
+    # par le contrat : sans cela, « aa/bb » se lirait comme jj/mm en silence.
+    verifier_reponses(reponses)
     lecture = _lecture(fichier, feuille, zone, dossier)
     lettre = str(colonne or "").strip().upper()
     try:
@@ -517,6 +520,9 @@ def _regles_dates(
         if not propre:
             problemes.append(f"colonne {lettre} : réponse aux dates vide")
             continue
+        # Le vocabulaire de `dates.appliquer` : une valeur inconnue est refusée
+        # avec la même phrase que sur `POST /dates` et `POST /colonne`.
+        verifier_reponses(propre)
         if types[lettre] != "date":
             problemes.append(
                 f"colonne {lettre} : la réponse aux dates ne s'applique qu'à une "

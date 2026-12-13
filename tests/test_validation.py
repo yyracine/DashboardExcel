@@ -651,6 +651,36 @@ class TestReponsesDates(Base):
         )
         self.assertNotIn("regle_dates", resultat["contrat"]["colonnes"][1])
 
+    def test_ordre_inconnu_refuse_par_les_deux_routes(self) -> None:
+        # « aa/bb » ne doit pas se lire comme jj/mm en silence : la même phrase
+        # que `dates.appliquer`, sur les deux routes.
+        from backend.app.dates import appliquer
+
+        with self.assertRaises(FichierRefuse) as colonne:
+            profil_type(
+                "budget.xlsx",
+                "Ventes",
+                "A",
+                "date",
+                reponses={"jour_mois": "aa/bb"},
+                dossier=self.dossier,
+            )
+        with self.assertRaises(FichierRefuse) as validation:
+            valider_fichier(
+                "budget.xlsx",
+                "Ventes",
+                dates={"A": {"jour_mois": "aa/bb"}},
+                dossier=self.dossier,
+            )
+        with self.assertRaises(FichierRefuse) as application:
+            appliquer([], datetime(1899, 12, 30), {"jour_mois": "aa/bb"})
+
+        self.assertEqual(colonne.exception.code, "reponse")
+        self.assertEqual(validation.exception.code, "reponse")
+        self.assertEqual(str(colonne.exception), str(validation.exception))
+        self.assertEqual(str(colonne.exception), str(application.exception))
+        self.assertIn("« aa/bb » n'est pas un ordre de lecture", str(colonne.exception))
+
     def test_les_deux_routes_refusent_une_cle_inconnue(self) -> None:
         # `POST /colonne` et `POST /colonnes` reçoivent le même type de réponse :
         # une clé inconnue est refusée par les deux, comme par le contrat.

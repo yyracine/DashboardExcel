@@ -260,6 +260,7 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 | Date | Ce qui a été fait |
 |---|---|
 | 13/12/2026 | **T1.11** : persistance et versionnement du contrat. `contrat.enregistrer_version` (dossier `contrats/<fichier>-<feuille>/`, `vN.json`, aucune réécriture, contrat identique au dernier non dupliqué), `lister_versions`, `charger_version`, `nom_dossier_contrat` ; `_ecrire` partagé avec `enregistrer_contrat`. `POST /colonnes` enregistre le contrat valide et rend `enregistrement` puis `versions`. L'écran E3 affiche le numéro et l'historique reçu. `DECISIONS.md` §43, 12 tests dans `test_contrat.py`, 3 dans `test_validation.py`. Mesure réelle sur `PANNES.xlsx` : v1 écrite, seconde validation `nouvelle: false`, historique à une version. Suite : 233 tests OK, `next build` OK, `etat_phase0.py` code 0. |
+| 13/12/2026 | Commit `6a6f9e9` (T1.11, 8 fichiers) poussé ; CI verte (run 49164702820, conclusion `success`). Les gabarits `01`, `05` et `06` sont restés hors index. |
 | 08/12/2026 | Socle : backend `/health`, page Next, `requirements.txt`, `.venv`. T0.3 à T0.5. |
 | 08/12/2026 | `scripts/inventaire.py` et ses tests : CSV, dates 1904, formules sans valeur, masquage, chemins relatifs, verrou Excel. Décisions 9 à 22. |
 | 08/12/2026 | CI GitHub Actions (Décision 23). Corpus : 4 classeurs réels + 4 fiches. `scripts/etat_phase0.py` (décision 14) ; gel de la phase 1 (décision 24). |

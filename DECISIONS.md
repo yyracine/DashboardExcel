@@ -1260,3 +1260,33 @@ Sur les 24 contrats valides, le nombre de lignes lu par `lire_contrat` est égal
 - **Régression corrigée** : `validation._lignes` rendait la zone entière quand la feuille n'avait aucune ligne de données, donc l'en-tête était profilé comme une donnée. La règle est maintenant explicite : sans en-tête reconnu, toute la zone est donnée (comme avant) ; avec un en-tête reconnu et aucune ligne de données, la zone est vide et la validation refuse (« aucune ligne de données à valider »). Deux tests le vérifient : une feuille sans en-tête reconnu profile ses trois lignes, et une feuille dont la seule ligne sous l'en-tête est un total est refusée.
 
 Vérifié après la relecture : 276 tests OK, `etat_phase0.py` code 0, et la mesure du script est identique (24 contrats valides sur 25, 91 dates converties avec `--ordre jj/mm`, 1 question en attente).
+
+## 49. A3 : « n/a » est une absence écrite, pas une faute (option A retenue le 14/12/2026)
+
+**La question.** Le critère A3 de la phase 1 (spécification, §9) demande : une colonne de 96 nombres et 4 valeurs « n/a » est typée `décimal`, avec le badge *à vérifier*, et les 4 valeurs fautives sont listées. La décision 30 dit autre chose sur le dernier point : une absence écrite (`-`, `n/a`, `n/d`, `non renseigné`, `inconnu`) n'est ni vide ni fautive ; elle est nommée à part. Mesuré le 14/12/2026 : type `décimal`, confiance **fiable**, **0** valeur fautive, **4** absences écrites nommées. Les deux textes ne peuvent pas être vrais ensemble. La spécification ne se modifie pas : il faut choisir la règle que le produit suit, et dire ce que devient A3.
+
+**Les deux options.**
+
+| Option | Effet | Verdict |
+|---|---|---|
+| A. Garder la décision 30 : « n/a » est une absence écrite, pas une faute | Le profil ne change pas : `décimal`, `fiable`, 4 absences nommées à part. A3 reste un écart assumé, écrit dans `RESUME.md`, comme l'écart de la décision 6 (la spécification autorise l'IA, le produit non) | **Retenue le 14/12/2026** |
+| B. Changer la décision 30 : « n/a » est une faute dans une colonne numérique | Le profil range les 4 absences dans les valeurs fautives ; `fautives_total` vaut 4, donc la confiance passe à *à vérifier* : A3 passe à la lettre, sans toucher à la spécification | Refusée : coûteuse et contradictoire avec le reste |
+
+**Option A — garder la décision 30.**
+
+- **Raison principale** : « n/a » ne dit pas une valeur fausse, il dit « pas de valeur ». L'appeler faute salit le compte des fautes, et l'écran afficherait en rouge une cellule qui veut dire « non renseigné ». Le profil distingue déjà trois états : cellule vide (complétude), absence écrite (nommée à part), valeur fautive (liste avec raison). C'est la règle « aucune correction silencieuse » : rien n'est caché.
+- **Le reste du projet parle déjà ce langage** : `scripts/inventaire.py` a sa liste `VALEURS_ABSENTES` (la même), et la fiche du kit `05-nombres-en-texte.md` appelle « n/a, NC, n/d, -, vide » des valeurs sentinelles. Si le profil appelait « n/a » une faute, la même cellule serait absence à l'inventaire et faute au profil.
+- **La distinction est visible partout** : le profil porte `absences_ecrites` et une alerte nomme les lignes ; l'aperçu de l'écran E3 donne la raison « absence écrite » (`validation.py`). L'utilisateur voit donc les 4 cellules.
+- **Une faute dépend du type** : dans une colonne `texte`, « n/a » est un texte comme un autre ; dans une colonne `décimal`, ce serait une faute. Avec l'option B, la même cellule serait faute ou non selon le type retenu, et un changement de type changerait la nature d'une cellule qui n'a pas changé.
+- **Conséquence écrite dans `RESUME.md`** : A3 n'est pas satisfait à la lettre. La ligne A3 dit : « écart assumé — badge `fiable` et 4 absences écrites nommées à part ; le critère A3 se lit avec la décision 30 ». Le texte de la spécification reste intact, comme pour l'écart de la décision 6.
+- **Coût** : aucun code ni test à changer. Question séparée, non tranchée ici : le badge `fiable` est-il juste quand une colonne porte des absences écrites ? Aujourd'hui `validation._confiance` ne regarde que les valeurs fautives ; il pourrait aussi regarder `absences_ecrites` et rendre *à vérifier*, sans changer la décision 30.
+
+**Option B — changer la décision 30.**
+
+- **Raisons pour** : A3 passe à la lettre sans toucher à la spécification, par la règle déjà écrite (`_confiance` rend *à vérifier* dès qu'il y a une valeur fautive) ; et l'utilisateur voit 4 cellules à confirmer dans une colonne de nombres, ce qui est prudent.
+- **Ce qu'il faudrait changer** : `profilage.py` (`ABSENCES_ECRITES` ne sortirait plus les valeurs des fautes ; `absences_ecrites` deviendrait redondant avec `valeurs_fautives`, ou il faudrait deux listes pour les mêmes cellules) ; la raison « absence écrite » de l'aperçu devrait rester, sinon on perdrait l'information utile ; les tests qui tiennent la règle actuelle changent (`test_profilage.py` : `test_absence_ecrite_n_est_pas_une_faute` et les deux tests qui profilent « n/a » ; `test_validation.py` : `TestAbsences`, qui attend la raison « absence écrite »). Les contrats déjà enregistrés gardent leurs alertes ; ils ne sont pas réécrits.
+- **Contradictions à trancher avec** : (1) la complétude — « n/a » compte aujourd'hui comme rempli ; une colonne complète à 100 % afficherait 4 fautives, ou il faudrait décider que l'absence écrite devient manquante ; (2) le périmètre — la liste entière (`-`, `n/a`, `n/d`, `non renseigné`, `inconnu`) devient-elle faute, et seulement dans une colonne numérique ? Sinon un tiret ou « inconnu » dans une colonne `texte` deviendrait une faute ; (3) l'inventaire et la fiche du kit `05` continueraient d'appeler ces valeurs des absences.
+
+**Décision (14/12/2026).** Option A retenue par vous : la décision 30 est gardée, et l'écart A3 est écrit dans `RESUME.md` (§5 sexdecies, §6 et §8). Elle garde une distinction vraie (absence n'est pas faute), cohérente avec l'inventaire et le kit, déjà visible à l'écran, et ne demande aucun changement de code. L'option B aurait demandé de changer la décision 30, de trancher les trois points ci-dessus et de mettre les tests à jour.
+
+**État** : tranché le 14/12/2026. Aucun code et aucun test changés ; la spécification reste intacte. La question du badge `fiable` quand une colonne porte des absences écrites reste ouverte, séparée de cette décision.

@@ -2,7 +2,7 @@
 
 *Lu au début de chaque session, réécrit à la fin de chaque session. Voir `AGENT.md` §8. Toute valeur ci-dessous a été observée, pas supposée.*
 
-**Dernière mise à jour : 13 décembre 2026.** Dernier commit poussé : voir `git log -1 --oneline` (aucun hash n'est écrit ici : il deviendrait faux dès le commit suivant). État de la CI : voir la page Actions du dépôt.
+**Dernière mise à jour : 14 décembre 2026.** Dernier commit poussé : voir `git log -1 --oneline` (aucun hash n'est écrit ici : il deviendrait faux dès le commit suivant). État de la CI : voir la page Actions du dépôt.
 
 ---
 
@@ -36,13 +36,15 @@ Le projet est découpé en phases. **La phase 0 est close** et **la phase 1 est 
 | `backend/app/lecture.py` | Lecture commune d'une valeur : forme affichable (toutes les décimales), vide, accents, normalisation, valeur d'une cellule par ses coordonnées. Une seule version, partagée par la détection, le profilage, les dates et l'écran E3 (décision 31). |
 | `backend/app/profilage.py` | **T1.2.** Profil d'une colonne : type, complétude, cardinalité, valeur fréquente, valeurs fautives avec leur ligne. Interprète pour classer, ne convertit rien (décision 30). |
 | `backend/app/contrat.py` | **T1.3 et T1.11.** Contrat de dataset : schéma strict en français, un seul vocabulaire de confiance (`fiable`, `à vérifier`, `ambigu`, celui de la détection), validation qui liste tous les problèmes, sauvegarde JSON sans écrasement et relecture ; schéma en **version 2** (`regle_dates` par colonne, version 1 toujours relue) et historique en versions numérotées, aucune réécrite (décisions 32, 43 et 44). |
+| `backend/app/donnees.py` | **T1.13.** Lecture d'un classeur **avec son contrat** : la feuille et la zone viennent du contrat, la ligne d'en-tête est retrouvée par les intitulés (un ou deux niveaux), les lignes écartées ne sont pas lues, et `regle_dates` est appliquée par `dates.convertir`. Un fichier qui ne correspond plus au contrat est refusé ; une colonne hors du contrat qui porte des valeurs est nommée (décision 48). |
+| `scripts/bout_en_bout.py` | **T1.13.** Parcours complet sur tout le corpus : import → détection → profilage → contrat → lecture, un bloc par classeur, puis le taux de validation sans correction manuelle. Codes 0/1/2 ; `--ordre` répond à la question jour/mois pour la mesure seulement. |
 | `backend/app/importation.py` | **T1.4.** Import d'un classeur et liste des feuilles (état, lignes, colonnes, zone) ; refus nommés `absent`, `verrou`, `format`, `taille`, `protege`, `corrompu`, `illisible`, limite de 50 Mo réglable (décision 33). |
 | `backend/app/ecran.py` | **T1.6.** Écran E2 côté serveur : classeurs du dossier surveillé (nom et taille, jamais un chemin), feuilles d'un classeur, état d'une feuille avec aperçu borné à 12 × 12, correction de zone en cinq nombres vérifiés en Python. Une zone corrigée porte `origine: vous` et aucun score (décision 35). |
 | `frontend/app/zone/page.tsx` | **T1.6.** Page E2 : choix du classeur et de la feuille, encadré de confiance, aperçu avec la zone surlignée, cinq champs de correction, alertes, lien vers E3. Elle n'analyse rien : elle affiche ce que le serveur calcule. |
 | `frontend/app/colonnes/page.tsx` | **T1.8 à T1.12.** Page E3 : tableau des colonnes (intitulé, type, rôle, complétude, badge de confiance, alertes, marque « bloquant »), aperçu des valeurs avec les fautes en rouge, question des dates avec ses deux lectures, lignes écartées, liste des conflits bloquants avec la correction attendue, bouton *Valider le tableau* désactivé pendant un conflit, contrat affiché ou refusé, réponses aux dates gardées et envoyées, numéro de version enregistré et historique du dataset, lignes écartées listées avec la possibilité d'en ajouter et de retirer les vôtres, type « vide (aucune valeur) » pour une colonne sans valeur, et colonnes laissées hors du contrat nommées après validation. |
-| `tests/` | 262 tests `unittest`, dont 7 pour la comparaison de gabarits, 22 pour la détection T1.1 et T1.5, 28 pour le profilage T1.2 et T1.9, 2 pour la lecture commune, 41 pour le contrat T1.3 et T1.11, 17 pour l'import T1.4, 1 qui exécute l'outil de preuve des formules, 15 pour l'écran E2, 22 pour les dates T1.7, 67 pour l'écran E3 et 40 pour la phase 0. |
+| `tests/` | 276 tests `unittest`, dont 7 pour la comparaison de gabarits, 22 pour la détection T1.1 et T1.5, 28 pour le profilage T1.2 et T1.9, 2 pour la lecture commune, 41 pour le contrat T1.3 et T1.11, 17 pour l'import T1.4, 1 qui exécute l'outil de preuve des formules, 15 pour l'écran E2, 22 pour les dates T1.7, 69 pour l'écran E3, 12 pour la lecture d'un contrat T1.13 et 40 pour la phase 0. |
 | `.github/workflows/tests.yml` | Suite complète à chaque push, `ubuntu-latest` + Python 3.13, `timeout-minutes: 10` (décision 23). |
-| `DECISIONS.md` | 47 arbitrages, chacun avec les options, la décision, les raisons, les conséquences. |
+| `DECISIONS.md` | 48 arbitrages, chacun avec les options, la décision, les raisons, les conséquences. |
 | `corpus/phase-0/kit-de-depart/` | 10 classeurs fictifs avec 5 pièges, stables byte pour byte (SHA-256 `d4684841…92b4cc`). |
 
 ## 3. Le corpus
@@ -247,6 +249,41 @@ Limites : la page n'a pas de test automatique (vue à l'écran, clic par script)
 
 **Correction du 14/12/2026 — une colonne sans valeur sort du contrat (décision 47).** Le défaut trouvé en ouvrant T1.12 est tranché : le schéma ne reçoit pas de type `vide`, et une colonne qui n'a aucune valeur n'entre pas dans le contrat. `validation._choix` l'écarte et rend ses lettres, `valider_fichier` les rend dans `colonnes_vides` sur chaque réponse, le type `vide` renvoyé par l'écran est ignoré au lieu d'être refusé, et un type choisi par vous la fait entrer. L'écran affiche « vide (aucune valeur) » dans le menu et nomme les colonnes laissées dehors après validation. Mesure sur `01-titre-et-commentaire.xlsx` : contrat valide à six colonnes, `colonnes_vides: ["A"]` ; avec le type `texte` sur `A`, sept colonnes et `[]`. Suite : 262 tests OK, `next build` OK, `etat_phase0.py` code 0.
 
+### 5 quindecies. T1.13 — le parcours complet sur tout le corpus (14/12/2026)
+
+Le parcours va maintenant jusqu'au bout : un contrat se relit sur le fichier qui l'a produit. `backend/app/donnees.py` lit un classeur **avec son contrat** : la feuille et la zone viennent du contrat, la ligne d'en-tête est retrouvée par les intitulés (un en-tête sur deux lignes est accepté), les lignes écartées ne sont pas lues, et une colonne qui porte `regle_dates` est convertie par `dates.convertir` — la même règle que `dates.appliquer`, donc l'écran et la lecture ne peuvent pas diverger. Un fichier qui ne correspond plus au contrat est refusé (code `entete` ou `ligne`), et une colonne du fichier hors du contrat qui porte des valeurs est nommée (décision 48).
+
+`scripts/bout_en_bout.py` fait le parcours sur les 25 classeurs du corpus (kit, fichiers réels, classeurs fabriqués) : import, détection, profilage, contrat, lecture. Sans réponse aux dates : 24 contrats valides sur 25 (96 %), 1 refusé, 0 erreur non gérée, 0 date convertie, 5 questions en attente. Avec `--ordre jj/mm` (option de mesure) : 91 dates converties, 1 question restante (les numéros de série). Le refusé est `12-effectifs-deux-niveaux.xlsx`, dont l'en-tête à deux niveaux donne deux fois « Entrées » et deux fois « Sorties » : l'écran permet de renommer, le script ne renomme rien.
+
+**Correction trouvée par T1.13** : un en-tête sur deux lignes comptait sa seconde ligne comme une donnée. `validation._lignes` et `dates._colonne` lisent maintenant la première ligne de données de la détection au lieu de `entete["ligne"] + 1`. Sur `02-cellules-fusionnees.xlsx`, le profil passe de 13 à 12 lignes, et le nombre de lignes lu par le contrat est égal au nombre de lignes profilées sur les 24 contrats valides.
+
+**Relecture du 14/12/2026** : `_bornes` lit la zone avec une seule expression régulière, `_chercher` refuse une lettre qui désigne une autre colonne que le texte du même nom, `_correspondance` ne fabrique plus de phrases de non-correspondance, `_hors_contrat` perd un paramètre inutilisé, et `bout_en_bout.py` n'a plus qu'un parcours pour les réponses et les questions en attente. Une régression est corrigée : une feuille dont l'en-tête est reconnu et qui n'a aucune ligne de données était profilée comme si l'en-tête était une donnée ; elle est maintenant refusée, et deux tests le vérifient (dont une feuille sans en-tête reconnu, qui profile toute sa zone).
+
+Suite : 276 tests OK, `etat_phase0.py` code 0, mesure du script inchangée. Le script n'a pas de test automatique : il se lit à l'écran.
+
+### 5 sexdecies. Critères A1 à A9 de la phase 1 (14/12/2026)
+
+Mesure faite sur le corpus présent : 10 classeurs du kit, 5 fichiers réels, 10 classeurs fabriqués. Le script de mesure est temporaire (`rapports/verifier_a1_a9.py`, non versionné) ; les faits ci-dessous sont sa sortie, relue ligne à ligne.
+
+| # | Critère | Verdict | Ce qui a été mesuré |
+|---|---|---|---|
+| A1 | en-têtes en ligne 3 | **passe** | `09-colonnes-creuses.xlsx` : en-tête ligne 3, données 4–303. `11-ventes-titre-et-date-texte.xlsx` : en-tête ligne 3, données 4–28. |
+| A2 | 3 feuilles listées, aucune analyse avant le choix | **passe** | `07-plusieurs-feuilles.xlsx` : 5 feuilles listées avec lignes, colonnes et zone, dont une vide et une masquée, chacune avec son alerte. `PANNES.xlsx` : 5 feuilles, dont 2 vides. `lister_feuilles` ne lit que les dimensions, aucune détection. |
+| A3 | 96 nombres et 4 « n/a » → `décimal`, badge *à vérifier*, 4 valeurs fautives | **manque** | Classeur fabriqué : type `décimal`, mais confiance **fiable**, **0** valeur fautive, et 4 **absences écrites** nommées à part. C'est la décision 30 : « n/a » n'est pas une faute. Le critère et la décision se contredisent ; à trancher. |
+| A4 | dates ambiguës → question explicite | **passe** | `04-dates-ambigues.xlsx` : 15 ambiguës, question posée avec les deux lectures (`03/04/2026` → 03/04 ou 04/03). `14-clients-dates-ambigues.xlsx` : 27. |
+| A5 | changement de type → profil recalculé | **passe** | `PANNES.xlsx` colonne A en `texte` : 56 fautives avec leur raison. `05-nombres-en-texte.xlsx` colonne B en `entier` : 11 fautives. |
+| A6 | colonne `date` sans date → bouton désactivé et message | **passe** | `PANNES.xlsx` colonne B en `date` : conflit « le type « date » ne lit aucune date dans 56 valeur(s) remplie(s) : choisissez un autre type, ou corrigez la colonne », validation refusée. La page désactive *Valider le tableau* quand un conflit existe (`page.tsx`, ligne 906). |
+| A7 | contrat versionné enregistré | **passe** | `04-dates-ambigues.xlsx` avec la réponse `mm/jj` : `v1.json`, version 1, clés `source` (zone A1:C19), `colonnes` (type, rôle, confiance, alertes, `regle_dates`), `lignes_exclues`, `cree_le`. |
+| A8 | fichier protégé → message explicite | **manque sur le corpus** | Aucun fichier protégé dans le corpus. Le refus `protege` est vérifié par un test qui écrit un en-tête OLE2 factice, pas par un vrai classeur chiffré. |
+| A9 | 20 fichiers, aucune erreur non gérée, chaque cas ambigu alerté | **partiel** | Les **25** classeurs présents passent l'import, la détection, le profilage et la validation : **0 erreur non gérée**. Les cas ambigus sont visibles : en-tête sur deux niveaux (02, 12), en-tête décalé (01, 09, 18), lignes de total (01, 06), en-tête répété (06), colonne vide (18), colonne sans intitulé (01, 09), question de dates (03, 04, 08, 11, 14). Mais le corpus compte **15** fichiers, dont **5 réels** : la décision 16 en demande 15 réels, et la spécification parle de 20 fichiers. |
+
+**Ce qui manque encore pour clore la phase 1**
+
+1. **A3** : trancher entre le critère et la décision 30. Si « n/a » doit être une faute, la décision 30 change et le profil avec elle ; si c'est une absence, le critère s'écrit « les 4 absences sont nommées ».
+2. **A8** : un vrai classeur protégé par mot de passe, ou une décision qui dit que l'en-tête OLE2 factice suffit.
+3. **A9** : 10 fichiers réels de plus (décision 16), et les quatre gabarits réels encore vides.
+4. **A9, suite** : le contrat de `12-effectifs-deux-niveaux.xlsx` est refusé (deux intitulés identiques) ; c'est le taux de 24 contrats valides sur 25. L'écran permet de renommer, le script non.
+
 ## 6. Les décisions, en bref
 
 Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le travail quotidien :
@@ -286,12 +323,14 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 - §45 : une réponse aux dates reprofile sa colonne : plus de question ni d'ambiguïté comptée, l'alerte « dates ambiguës » disparaît, les dates écrites restent des fautes de forme, et la ligne de l'écran est redemandée dès la réponse ; `POST /colonne` reçoit `dates`.
 - §46 : une ligne s'écarte par vous, la détection garde les siennes ; les trois routes reçoivent `exclues`, le profil se recalcule sans ces lignes, le contrat reçoit la réunion des deux listes, et une ligne hors zone, déjà écartée ou demandée deux fois est refusée (code `ligne`).
 - §47 : une colonne sans aucune valeur sort du contrat et la réponse la nomme (`colonnes_vides`) ; le schéma ne reçoit pas de type `vide`, le type `vide` renvoyé par l'écran est ignoré, et un type choisi par vous la fait entrer.
+- §48 : un contrat se relit sur un fichier de même structure ; la zone vient du contrat, la ligne d'en-tête est retrouvée par les intitulés (deux niveaux acceptés), un fichier qui ne correspond plus est refusé, et `regle_dates` est appliquée à la lecture par `dates.convertir`. Le schéma ne change pas : la ligne d'en-tête n'y entre pas.
 - `AGENT.md` §8 : `RESUME.md` ne cite **aucun hash de commit fixe** ; on écrit `git log -1 --oneline`, et « voir la page Actions » pour la CI. Seul le journal des sessions cite des hashes, car ils racontent un événement passé.
 
 ## 7. Historique des sessions
 
 | Date | Ce qui a été fait |
 |---|---|
+| 14/12/2026 | **T1.13** : le parcours complet sur tout le corpus. `backend/app/donnees.py` (`lire_contrat` : zone du contrat, en-tête retrouvé par les intitulés sur un ou deux niveaux, lignes écartées non lues, `regle_dates` appliquée par `dates.convertir`, colonnes hors contrat nommées) ; `scripts/bout_en_bout.py` (import → détection → profilage → contrat → lecture, 25 classeurs, codes 0/1/2, `--ordre` pour la mesure) ; `dates.convertir` partagé avec `dates.appliquer`. Correction trouvée : un en-tête sur deux lignes comptait sa seconde ligne comme une donnée (`validation._lignes`, `dates._colonne`). `DECISIONS.md` §48, 11 tests dans `test_donnees.py`. Mesure : 24 contrats valides sur 25 (96 %), 1 refusé (`12-effectifs-deux-niveaux.xlsx`, deux intitulés identiques), 0 erreur non gérée, 91 dates converties avec `--ordre jj/mm`. Relecture du même jour : code simplifié, une régression corrigée (feuille sans ligne de données), 3 tests de plus. Suite : 276 tests OK, `etat_phase0.py` code 0. |
 | 13/12/2026 | **T1.11** : persistance et versionnement du contrat. `contrat.enregistrer_version` (dossier `contrats/<fichier>-<feuille>/`, `vN.json`, aucune réécriture, contrat identique au dernier non dupliqué), `lister_versions`, `charger_version`, `nom_dossier_contrat` ; `_ecrire` partagé avec `enregistrer_contrat`. `POST /colonnes` enregistre le contrat valide et rend `enregistrement` puis `versions`. L'écran E3 affiche le numéro et l'historique reçu. `DECISIONS.md` §43, 12 tests dans `test_contrat.py`, 3 dans `test_validation.py`. Mesure réelle sur `PANNES.xlsx` : v1 écrite, seconde validation `nouvelle: false`, historique à une version. Suite : 233 tests OK, `next build` OK, `etat_phase0.py` code 0. |
 | 13/12/2026 | Commit `6a6f9e9` (T1.11, 8 fichiers) poussé ; CI verte (run 49164702820, conclusion `success`). Les gabarits `01`, `05` et `06` sont restés hors index. |
 | 13/12/2026 | **Décision 45** : une réponse aux dates reprofile sa colonne. `dates.analyser_colonne` et `profilage.profiler_colonne` acceptent la réponse, `validation._colonne` et `valider_fichier` reprofilent la colonne avec sa règle, `POST /colonne` reçoit `dates`, l'écran redemande la ligne à la réponse. Mesure sur `04-dates-ambigues.xlsx` : `ambigu` → `à vérifier`, l'alerte d'ambiguïté disparaît, le contrat reste version 2. Suite : 250 tests OK, `next build` OK, `etat_phase0.py` code 0. |
@@ -347,10 +386,10 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 1. **Remplir les quatre gabarits réels encore vides** (MASSE SALARIALE, MENAGER, PANNES, SALARIES), à la main et classeur ouvert : sans eux, `scripts/mesurer_detection.py` reste en code 2 et T1.1 ne peut pas être déclarée bonne.
 2. **Augmenter le corpus réel vers 15 classeurs** (décision 16) avant de conclure sur la détection. Dix classeurs d'épreuve existent (décision 41) et chacun a maintenant son gabarit (décision 42, mesure du dossier en code 0), mais ils sont inventés : ils ne remplacent aucun fichier réel.
 3. **T1.3 et T1.4 sont faites** : contrat de dataset (décision 32), import et liste des feuilles avec refus nommés (décision 33).
-4. **T1.5 à T1.12 sont faites** : lignes vides et colonnes (décision 34), écran E2 et correction de zone (décision 35), dates et numéros de série (décision 36), écran E3 de validation des colonnes (décision 37), recalcul du profil pour le type choisi (décision 39), règles bloquantes et messages (décision 40), contrat enregistré en versions numérotées (décision 43). La réponse aux dates entre dans le contrat avec la version 2 du schéma (décision 44) et elle reprofile sa colonne (décision 45) : faites le 13/12/2026. L'exclusion de lignes par vous est faite le 14/12/2026 (décision 46). La suite de la phase 1 : **T1.13**, le test de bout en bout sur tout le corpus, qui appliquera la règle des dates à la lecture.
+4. **T1.5 à T1.12 sont faites** : lignes vides et colonnes (décision 34), écran E2 et correction de zone (décision 35), dates et numéros de série (décision 36), écran E3 de validation des colonnes (décision 37), recalcul du profil pour le type choisi (décision 39), règles bloquantes et messages (décision 40), contrat enregistré en versions numérotées (décision 43). La réponse aux dates entre dans le contrat avec la version 2 du schéma (décision 44) et elle reprofile sa colonne (décision 45) : faites le 13/12/2026. L'exclusion de lignes par vous est faite le 14/12/2026 (décision 46). **T1.13 est faite le 14/12/2026** (décision 48) : le parcours va de l'import à la lecture du contrat sur les 25 classeurs du corpus, et le taux de validation sans correction manuelle est mesuré à 24 sur 25. Les critères **A1 à A9** sont mesurés le 14/12/2026 (§5 sexdecies) : A1, A2, A4, A5, A6 et A7 passent ; A3 manque (le critère et la décision 30 se contredisent) ; A8 manque sur le corpus (aucun fichier protégé) ; A9 est partiel (0 erreur non gérée, mais 5 fichiers réels sur 15).
 5. Après chaque étape : `.venv/Scripts/python scripts/etat_phase0.py; echo "CODE=$?"` doit rester à **0**, et la suite de tests doit passer.
 
-## 9. Ce qui est modifié et non commité (au 13/12/2026)
+## 9. Ce qui est modifié et non commité (au 14/12/2026)
 
 ```
  M tests/verite-terrain/01-titre-et-commentaire.json   (rempli par l'utilisateur)
@@ -369,6 +408,7 @@ Ces trois fichiers appartiennent à l'utilisateur : ne pas les committer sans de
 .venv/Scripts/python scripts/etat_phase0.py; echo "CODE=$?"
 .venv/Scripts/python scripts/mesurer_detection.py; echo "CODE=$?"
 .venv/Scripts/python scripts/mesurer_detection.py --kit; echo "CODE=$?"
+.venv/Scripts/python scripts/bout_en_bout.py; echo "CODE=$?"
 .venv/Scripts/python scripts/prouver_formules.py; echo "CODE=$?"
 .venv/Scripts/python scripts/inventaire.py --dossier corpus/phase-0/fichiers-utilisateur --sortie rapports/inventaire.md
 .venv/Scripts/python scripts/comparer_verite_terrain.py --rapport rapports/inventaire-kit.md

@@ -483,6 +483,22 @@ class TestLignesExclues(Base):
         self.assertEqual(refus.exception.code, "donnees")
         self.assertIn("aucune ligne de données", str(refus.exception))
 
+    def test_feuille_sans_ligne_de_donnees_refusee(self) -> None:
+        # Un en-tête et une ligne de total : aucune donnée à valider.
+        self.fabriquer([["Date", "Client", "Montant"], ["TOTAL", None, 60.0]])
+        with self.assertRaises(FichierRefuse) as refus:
+            self.table()
+        self.assertEqual(refus.exception.code, "donnees")
+        self.assertIn("aucune ligne de données", str(refus.exception))
+
+    def test_feuille_sans_entete_reconnu_profile_toute_la_zone(self) -> None:
+        # Une seule colonne : la détection ne reconnaît pas d'en-tête, et toute
+        # la zone est donnée. La ligne de texte est une valeur, visible.
+        self.fabriquer([["Montant"], [10.0], [20.0]])
+        table = self.table()
+        self.assertIsNone(table["entete_ligne"])
+        self.assertEqual(table["nb_lignes"], 3)
+
 
 class TestColonneVide(Base):
     """Décision 47 : une colonne sans aucune valeur sort du contrat, nommée.

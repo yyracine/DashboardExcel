@@ -1188,3 +1188,75 @@ Suite complète : 262 tests OK, `next build` OK, `etat_phase0.py` code 0.
 
 - 5 tests dans `test_validation.py` : colonne vide hors du contrat et nommée, type `vide` renvoyé par l'écran accepté, type choisi qui la garde, exclusion de la seule ligne remplie qui vide la colonne, schéma qui refuse toujours `vide`.
 - La page n'a pas de test automatique : elle a été vue à l'écran, avec un clic par script.
+
+## 48. Un contrat se relit sur un fichier de même structure : la zone vient du contrat, l'en-tête se retrouve par les intitulés
+
+**La question.** La tâche T1.13 doit rejouer un contrat sur un fichier de même structure (critère E1). Le contrat porte la feuille, la zone, les colonnes, leur type, leur rôle et leur règle de dates. Il ne porte **ni le numéro de la ligne d'en-tête ni la lettre de chaque colonne** : la zone commence à la première valeur du fichier, qui peut être un titre plusieurs lignes au-dessus de l'en-tête (`01-titre-et-commentaire.xlsx` : zone `A1:G20`, en-tête ligne 6). Comment relire le fichier sans redétecter la zone ?
+
+**Les options.**
+
+| Option | Effet | Verdict |
+|---|---|---|
+| Ajouter la ligne d'en-tête et la lettre de chaque colonne au contrat (schéma version 3) | Lecture exacte, mais le schéma change pour une seule tâche, et les contrats déjà écrits en version 1 et 2 ne se rejouent plus | Refusée pour cette tâche |
+| Retrouver l'en-tête par les intitulés du contrat, à l'intérieur de la zone du contrat | Aucune version de plus ; un fichier qui a changé de structure est refusé, jamais lu de travers | **Retenue** |
+| Redétecter la ligne d'en-tête à chaque lecture | Une structure différente passerait pour la même, et le contrat ne servirait plus à rien | Refusée |
+
+**La décision.** `backend/app/donnees.py` lit un classeur avec son contrat :
+
+- le contrat est validé avant toute lecture ; un contrat incomplet ne décrit aucun dataset ;
+- la feuille et la zone viennent du contrat, telles quelles ; la détection ne sert qu'à lire la grille et le point de départ des dates ;
+- la ligne d'en-tête est la seule ligne de la zone où **tous** les `nom` du contrat se retrouvent. Un en-tête sur deux lignes est accepté (un intitulé absent de la ligne est cherché sur la suivante) ; entre plusieurs lignes possibles, celle qui porte le plus d'intitulés elle-même gagne ; deux lignes à égalité sont un refus qui les nomme ;
+- une colonne sans intitulé est nommée par sa lettre dans le contrat ; elle se retrouve par cette lettre, et seulement sur une cellule d'en-tête vide ;
+- une ligne écartée du contrat n'est pas lue ; une ligne écartée hors des données est refusée (code `ligne`) ;
+- une colonne qui porte `regle_dates` est convertie par `dates.convertir`, une seule règle partagée avec `dates.appliquer` : une date ambiguë répondue devient une date, une valeur non convertible reste telle quelle avec sa raison ;
+- une colonne du fichier qui porte des valeurs et n'est pas dans le contrat n'est pas lue, et elle est nommée (`colonnes_hors_contrat`).
+
+**Correction trouvée par T1.13.** Un en-tête sur deux lignes comptait sa seconde ligne comme une donnée : `validation._lignes` et `dates._colonne` calculaient la première ligne de données par `entete["ligne"] + 1` au lieu de lire la première ligne de la détection, qui connaît le dernier niveau de l'en-tête. Sur `02-cellules-fusionnees.xlsx`, le profil comptait 13 lignes au lieu de 12, et la ligne 2 (« Commandes », « CA ») passait pour une donnée. Les deux fonctions lisent maintenant `donnees["premiere_ligne"]`. Le contrat de ce classeur ne change pas ; son profil perd une ligne qui était un intitulé.
+
+**Résultat mesuré**
+
+```
+.venv/Scripts/python scripts/bout_en_bout.py; echo "CODE=$?"
+.venv/Scripts/python scripts/bout_en_bout.py --ordre jj/mm; echo "CODE=$?"
+```
+
+| Mesure | Sans réponse | Avec `--ordre jj/mm` |
+|---|---|---|
+| classeurs trouvés | 25 | 25 |
+| chaîne complète | 25 | 25 |
+| contrats valides | 24 (96 %) | 24 (96 %) |
+| contrats refusés | 1 | 1 |
+| erreurs non gérées | 0 | 0 |
+| dates converties | 0 | 91 |
+| valeurs laissées telles quelles | 0 | 0 |
+| questions de dates en attente | 5 | 1 |
+
+Le contrat refusé est `12-effectifs-deux-niveaux.xlsx` : son en-tête à deux niveaux donne deux fois « Entrées » et deux fois « Sorties », et le schéma refuse deux intitulés identiques (décision 38). L'écran E3 permet de renommer ; le script ne renomme rien, donc il refuse. C'est le **taux de validation sans correction manuelle** de la phase 1 : 24 classeurs sur 25.
+
+Avec `--ordre jj/mm`, les conversions sont 24 sur `03-dates-en-texte.xlsx`, 18 sur `04-dates-ambigues.xlsx`, 19 sur `08-doublons-et-casse.xlsx` et 30 sur `14-clients-dates-ambigues.xlsx`, soit 91. La question restante est celle des numéros de série, à laquelle l'option ne répond pas.
+
+Sur les 24 contrats valides, le nombre de lignes lu par `lire_contrat` est égal au nombre de lignes profilées par `colonnes_fichier` : aucun fichier ne perd ni ne gagne une ligne entre le profil et la lecture.
+
+**Conséquences assumées**
+
+- Le contrat ne dit pas la ligne d'en-tête : la retrouver coûte une lecture de la zone, et un fichier dont les intitulés changent est refusé au lieu d'être lu de travers.
+- Un tableau sans aucun intitulé (toutes les colonnes nommées par leur lettre) ne se relit pas : aucune ligne ne porte d'intitulé, et le refus le dit. Aucun classeur du corpus n'est dans ce cas.
+- `--ordre` est une option de mesure : elle répond à la place de l'utilisateur pour compter les conversions. Le produit, lui, ne répond jamais sans vous.
+- Le script lit chaque classeur plusieurs fois (import, détection, profilage, validation, lecture) : la durée n'est pas mesurée.
+
+**Limites**
+
+- 12 tests dans `test_donnees.py` : feuille et zone du contrat, ligne de total non lue, dates sans règle, conversion par la règle, valeur non convertie avec sa raison, en-tête sur deux lignes, colonne sans intitulé retrouvée par sa lettre, lettre qui désigne une autre colonne que le texte, intitulé absent, ligne écartée hors données, contrat invalide, colonne hors contrat nommée. Deux tests de plus dans `test_validation.py` : une feuille sans en-tête reconnu profile toute la zone, et une feuille dont la seule ligne sous l'en-tête est un total est refusée.
+- Le script n'a pas de test automatique : il se lit à l'écran. Le refus d'un tableau sans intitulé est écrit, pas mesuré.
+
+**Relecture du 14/12/2026.** Rien de vérifié ne change ; ce qui suit retire du code inutile et deux fragilités :
+
+- `_bornes` lit la zone avec une seule expression régulière, au lieu de deux et d'un `split` : `valider_contrat` a déjà vérifié la forme, et la garde reste pour un appel direct.
+- `_chercher` refuse une lettre qui désigne une autre colonne que le texte du même nom. Avant, le texte l'emportait en silence : une colonne sans intitulé pouvait être confondue avec une colonne dont l'intitulé est cette lettre.
+- `_correspondance` ne fabrique plus de phrases « la ligne N ne porte pas « X » » : le refus final nomme les intitulés du contrat, et garde la raison quand elle est réelle (deux colonnes pour un même texte).
+- `_hors_contrat` ne reçoit plus la ligne d'en-tête, qu'elle n'utilisait pas ; `_numeros` n'a plus de valeur par défaut pour `deux_niveaux` ; `_colonne_lue` a une seule condition d'exclusion au lieu de deux.
+- `bout_en_bout.py` : `questions` et `reponses` ne font plus deux fois le même parcours (une seule fonction rend les réponses et le compte des questions en attente) ; les gardes `lecture is not None` du bilan étaient mortes, un contrat valide est toujours lu ou devient un refus.
+- `test_donnees.py` : le contrat invalide est attendu par `ContratInvalide`, plus par `Exception`.
+- **Régression corrigée** : `validation._lignes` rendait la zone entière quand la feuille n'avait aucune ligne de données, donc l'en-tête était profilé comme une donnée. La règle est maintenant explicite : sans en-tête reconnu, toute la zone est donnée (comme avant) ; avec un en-tête reconnu et aucune ligne de données, la zone est vide et la validation refuse (« aucune ligne de données à valider »). Deux tests le vérifient : une feuille sans en-tête reconnu profile ses trois lignes, et une feuille dont la seule ligne sous l'en-tête est un total est refusée.
+
+Vérifié après la relecture : 276 tests OK, `etat_phase0.py` code 0, et la mesure du script est identique (24 contrats valides sur 25, 91 dates converties avec `--ordre jj/mm`, 1 question en attente).

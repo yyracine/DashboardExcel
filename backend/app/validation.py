@@ -131,11 +131,20 @@ def zone_demandee(valeurs: dict | None) -> dict | None:
 
 
 def _lignes(etat: dict, zone: dict) -> tuple[int, int]:
-    """Première et dernière ligne lues : sous l'en-tête jusqu'à la dernière valeur."""
-    entete = etat["entete"]
-    premiere = (entete["ligne"] + 1) if entete else zone["min_ligne"]
-    derniere = etat["donnees"]["derniere_ligne"] or zone["max_ligne"]
-    return premiere, derniere
+    """Première et dernière ligne lues : sous l'en-tête jusqu'à la dernière valeur.
+
+    La première ligne vient de la détection, qui connaît le **dernier** niveau
+    de l'en-tête : un en-tête sur deux lignes ne fait pas de sa seconde ligne
+    une donnée (correction trouvée par T1.13). Sans en-tête reconnu, toute la
+    zone est donnée. Un en-tête sans aucune ligne de données rend une zone
+    vide, et la validation refuse.
+    """
+    donnees = etat["donnees"]
+    if etat["entete"] is None:
+        return zone["min_ligne"], zone["max_ligne"]
+    if not donnees["derniere_ligne"]:
+        return zone["max_ligne"] + 1, zone["max_ligne"]
+    return donnees["premiere_ligne"], donnees["derniere_ligne"]
 
 
 def _ecartees(etat: dict) -> list[dict]:

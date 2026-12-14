@@ -212,6 +212,42 @@ def verifier_reponses(reponses: dict | None) -> None:
         )
 
 
+def convertir(
+    valeur: object, epoch: datetime, reponses: dict
+) -> tuple[date | None, str]:
+    """Date d'une valeur selon les réponses, ou la raison de la laisser telle quelle.
+
+    Une seule règle pour tout le produit : `appliquer` et la lecture d'un
+    contrat (`donnees.lire_contrat`) passent par ici, donc une valeur ne peut
+    pas être convertie d'une façon à l'écran et d'une autre à la lecture.
+
+    Le second membre est la règle appliquée quand une date est rendue, la
+    raison du refus sinon. Une valeur vide ou déjà une vraie date n'est pas
+    une conversion : c'est au lecteur de la garder telle quelle.
+    """
+    verifier_reponses(reponses)
+    ordre = reponses.get("jour_mois")
+    series = reponses.get("series")
+
+    serie = lire_serie(valeur, epoch)
+    if serie is not None:
+        if series is True:
+            return serie, "numéro de série Excel"
+        return None, (
+            "nombre laissé tel quel : la question des numéros de série n'a pas "
+            "reçu « oui »"
+        )
+    # Sans réponse, le jour d'abord sert seulement à reconnaître l'ambiguïté,
+    # pas à convertir : voir la branche ci-dessous.
+    lue = date_ecrite(valeur, ordre or ORDRE_JOUR)
+    if lue is None:
+        return None, "valeur non lue comme une date avec ce choix"
+    jour, ambigu = lue
+    if ambigu and ordre is None:
+        return None, "date ambiguë : la question jour/mois n'a pas reçu de réponse"
+    return jour, f"date écrite ({ordre})" if ordre else "date écrite, sans ambiguïté"
+
+
 def appliquer(
     valeurs: list,
     epoch: datetime,
@@ -225,55 +261,19 @@ def appliquer(
     par défaut : la valeur reste telle quelle, avec sa raison.
     """
     verifier_reponses(reponses)
-    ordre = reponses.get("jour_mois")
-    series = reponses.get("series")
 
     conversions: list[dict] = []
     restantes: list[dict] = []
     for numero, valeur in enumerate(valeurs, start=premiere_ligne):
         if est_vide(valeur) or isinstance(valeur, (datetime, date)):
             continue
-        serie = lire_serie(valeur, epoch)
-        if serie is not None:
-            if series is True:
-                conversions.append(
-                    _conversion(numero, valeur, serie, "numéro de série Excel")
-                )
-            else:
-                restantes.append(
-                    {
-                        "ligne": numero,
-                        "valeur": texte(valeur),
-                        "raison": "nombre laissé tel quel : la question des numéros "
-                        "de série n'a pas reçu « oui »",
-                    }
-                )
-            continue
-        # Sans réponse, le jour d'abord sert seulement à reconnaître
-        # l'ambiguïté, pas à convertir : voir la branche ci-dessous.
-        lue = date_ecrite(valeur, ordre or ORDRE_JOUR)
-        if lue is None:
+        jour, motif = convertir(valeur, epoch, reponses)
+        if jour is None:
             restantes.append(
-                {
-                    "ligne": numero,
-                    "valeur": texte(valeur),
-                    "raison": "valeur non lue comme une date avec ce choix",
-                }
+                {"ligne": numero, "valeur": texte(valeur), "raison": motif}
             )
-            continue
-        jour, ambigu = lue
-        if ambigu and ordre is None:
-            restantes.append(
-                {
-                    "ligne": numero,
-                    "valeur": texte(valeur),
-                    "raison": "date ambiguë : la question jour/mois n'a pas reçu "
-                    "de réponse",
-                }
-            )
-            continue
-        regle = f"date écrite ({ordre})" if ordre else "date écrite, sans ambiguïté"
-        conversions.append(_conversion(numero, valeur, jour, regle))
+        else:
+            conversions.append(_conversion(numero, valeur, jour, motif))
 
     alertes = []
     if restantes:
@@ -318,7 +318,9 @@ def _colonne(
         )
 
     entete = etat["entete"]
-    premiere = (entete["ligne"] + 1) if entete else zone["min_ligne"]
+    # La détection connaît le dernier niveau de l'en-tête : un en-tête sur deux
+    # lignes ne fait pas de sa seconde ligne une donnée (correction T1.13).
+    premiere = etat["donnees"]["premiere_ligne"] or zone["min_ligne"]
     derniere = etat["donnees"]["derniere_ligne"] or zone["max_ligne"]
     if premiere > derniere:
         raise FichierRefuse(

@@ -2,7 +2,7 @@
 
 *Lu au début de chaque session, réécrit à la fin de chaque session. Voir `AGENT.md` §8. Toute valeur ci-dessous a été observée, pas supposée.*
 
-**Dernière mise à jour : 12 décembre 2026.** Dernier commit poussé : voir `git log -1 --oneline` (aucun hash n'est écrit ici : il deviendrait faux dès le commit suivant). État de la CI : voir la page Actions du dépôt.
+**Dernière mise à jour : 13 décembre 2026.** Dernier commit poussé : voir `git log -1 --oneline` (aucun hash n'est écrit ici : il deviendrait faux dès le commit suivant). État de la CI : voir la page Actions du dépôt.
 
 ---
 
@@ -23,7 +23,7 @@ Le projet est découpé en phases. **La phase 0 est close** et **la phase 1 est 
 
 | Élément | État |
 |---|---|
-| Backend `backend/app/` (FastAPI) | Point de contrôle `GET /health` → `{statut, service, version}`, sans aucun chemin de la machine. Décision 12 pour l'appel côté serveur. |
+| Backend `backend/app/` (FastAPI) | `GET /health` → `{statut, service, version}`, plus les routes des écrans : `GET /fichiers`, `/feuilles`, `/feuille`, `POST /zone`, `GET /dates`, `POST /dates`, `GET /colonnes`, `POST /colonne`, `POST /colonnes`. Aucune réponse ne porte un chemin de la machine (décision 12). |
 | Frontend `frontend/` (Next 16, React 19, TypeScript) | Une page qui appelle le serveur, affiche l'échec s'il échoue, et n'affiche jamais « ok » par défaut. Adresse via `DASHBOARD_API_URL`. |
 | `scripts/inventaire.py` | Décrit un dossier de classeurs dans un rapport Markdown : feuilles, zone, ligne d'en-tête, types, complétude, alertes. Lecture seule, ne corrige rien, ne convertit rien (décision 9). |
 | `scripts/etat_phase0.py` | Dit en une page ce qui manque pour clore la phase 0. Code 0 = close, 1 = point bloquant (décision 14). |
@@ -31,18 +31,18 @@ Le projet est découpé en phases. **La phase 0 est close** et **la phase 1 est 
 | `backend/app/detection.py` | **T1.1 et T1.5.** Détecteur du produit : zone utilisée, zone utile, ligne d'en-tête avec score et confiance, lignes vides et de total nommées, colonnes vides et colonnes remplies sans intitulé nommées. Ne lit ni fiche ni nom de fichier, ne corrige rien (décisions 29 et 34). |
 | `scripts/mesurer_detection.py` | **T1.1.** Met côte à côte le détecteur, la vérité terrain et l'inventaire. Niveaux `=`, `≠`, `…`, `·`, codes 0/1/2. |
 | `scripts/prouver_formules.py` | **Preuve T1.5.** Fabrique un classeur avec une formule sans valeur calculée, le fait lire par le détecteur, affiche les alertes et contrôle cinq points de la décision 19. Code 0 = preuve tenue, 1 = régression. Le classeur temporaire est effacé. |
-| `backend/app/dates.py` | **T1.7.** Dates : lecture d'un numéro de série Excel avec le point de départ du classeur (1900 ou 1904), question jour/mois avec ses deux lectures, application des réponses. Rien n'est converti sans réponse et aucun fichier n'est modifié (décision 36). |
-| `backend/app/validation.py` | **T1.8 à T1.10.** Écran E3 côté serveur : colonnes de la zone avec type, rôle, complétude, confiance et alertes ; aperçu borné des valeurs avec la raison de chaque faute ; lignes écartées nommées ; question des dates reprise de T1.7 ; profil recalculé pour le type et le rôle choisis (`profil_type`) ; règles bloquantes avec leur message (`_bloquants`) ; contrat de dataset construit avec les choix de l'écran, ou refusé avec tous ses problèmes (décisions 37, 39 et 40). |
+| `backend/app/dates.py` | **T1.7.** Dates : lecture d'un numéro de série Excel avec le point de départ du classeur (1900 ou 1904), question jour/mois avec ses deux lectures, application des réponses. `verifier_reponses` refuse une réponse inconnue, et sert aussi `profil_type` et `_regles_dates` : les trois routes refusent la même valeur avec la même phrase. Rien n'est converti sans réponse et aucun fichier n'est modifié (décision 36, correction de §45). |
+| `backend/app/validation.py` | **T1.8 à T1.11.** Écran E3 côté serveur : colonnes de la zone avec type, rôle, complétude, confiance et alertes ; aperçu borné des valeurs avec la raison de chaque faute ; lignes écartées nommées ; question des dates reprise de T1.7 ; profil recalculé pour le type et le rôle choisis (`profil_type`) ; règles bloquantes avec leur message (`_bloquants`) ; contrat de dataset construit avec les choix de l'écran, ou refusé avec tous ses problèmes ; réponse aux dates vérifiée, enregistrée dans le contrat, et colonne reprofilée avec sa règle (décisions 37, 39, 40, 43, 44 et 45). |
 | `backend/app/lecture.py` | Lecture commune d'une valeur : forme affichable (toutes les décimales), vide, accents, normalisation, valeur d'une cellule par ses coordonnées. Une seule version, partagée par la détection, le profilage, les dates et l'écran E3 (décision 31). |
 | `backend/app/profilage.py` | **T1.2.** Profil d'une colonne : type, complétude, cardinalité, valeur fréquente, valeurs fautives avec leur ligne. Interprète pour classer, ne convertit rien (décision 30). |
-| `backend/app/contrat.py` | **T1.3.** Contrat de dataset : schéma strict en français, un seul vocabulaire de confiance (`fiable`, `à vérifier`, `ambigu`, celui de la détection), validation qui liste tous les problèmes, sauvegarde JSON sans écrasement et relecture (décision 32). |
+| `backend/app/contrat.py` | **T1.3 et T1.11.** Contrat de dataset : schéma strict en français, un seul vocabulaire de confiance (`fiable`, `à vérifier`, `ambigu`, celui de la détection), validation qui liste tous les problèmes, sauvegarde JSON sans écrasement et relecture ; schéma en **version 2** (`regle_dates` par colonne, version 1 toujours relue) et historique en versions numérotées, aucune réécrite (décisions 32, 43 et 44). |
 | `backend/app/importation.py` | **T1.4.** Import d'un classeur et liste des feuilles (état, lignes, colonnes, zone) ; refus nommés `absent`, `verrou`, `format`, `taille`, `protege`, `corrompu`, `illisible`, limite de 50 Mo réglable (décision 33). |
 | `backend/app/ecran.py` | **T1.6.** Écran E2 côté serveur : classeurs du dossier surveillé (nom et taille, jamais un chemin), feuilles d'un classeur, état d'une feuille avec aperçu borné à 12 × 12, correction de zone en cinq nombres vérifiés en Python. Une zone corrigée porte `origine: vous` et aucun score (décision 35). |
 | `frontend/app/zone/page.tsx` | **T1.6.** Page E2 : choix du classeur et de la feuille, encadré de confiance, aperçu avec la zone surlignée, cinq champs de correction, alertes, lien vers E3. Elle n'analyse rien : elle affiche ce que le serveur calcule. |
-| `frontend/app/colonnes/page.tsx` | **T1.8 à T1.10.** Page E3 : tableau des colonnes (intitulé, type, rôle, complétude, badge de confiance, alertes, marque « bloquant »), aperçu des valeurs avec les fautes en rouge, question des dates avec ses deux lectures, lignes écartées, liste des conflits bloquants avec la correction attendue, bouton *Valider le tableau* désactivé pendant un conflit, et contrat affiché ou refusé. |
-| `tests/` | 219 tests `unittest`, dont 7 pour la comparaison de gabarits, 22 pour la détection T1.1 et T1.5, 27 pour le profilage T1.2 et T1.9, 2 pour la lecture commune, 25 pour le contrat T1.3, 17 pour l'import T1.4, 1 qui exécute l'outil de preuve des formules, 15 pour l'écran E2, 19 pour les dates T1.7 et 44 pour l'écran E3. |
+| `frontend/app/colonnes/page.tsx` | **T1.8 à T1.11.** Page E3 : tableau des colonnes (intitulé, type, rôle, complétude, badge de confiance, alertes, marque « bloquant »), aperçu des valeurs avec les fautes en rouge, question des dates avec ses deux lectures, lignes écartées, liste des conflits bloquants avec la correction attendue, bouton *Valider le tableau* désactivé pendant un conflit, contrat affiché ou refusé, réponses aux dates gardées et envoyées, numéro de version enregistré et historique du dataset. |
+| `tests/` | 250 tests `unittest`, dont 7 pour la comparaison de gabarits, 22 pour la détection T1.1 et T1.5, 28 pour le profilage T1.2 et T1.9, 2 pour la lecture commune, 41 pour le contrat T1.3 et T1.11, 17 pour l'import T1.4, 1 qui exécute l'outil de preuve des formules, 15 pour l'écran E2, 22 pour les dates T1.7, 55 pour l'écran E3 et 40 pour la phase 0. |
 | `.github/workflows/tests.yml` | Suite complète à chaque push, `ubuntu-latest` + Python 3.13, `timeout-minutes: 10` (décision 23). |
-| `DECISIONS.md` | 38 arbitrages, chacun avec les options, la décision, les raisons, les conséquences. |
+| `DECISIONS.md` | 45 arbitrages, chacun avec les options, la décision, les raisons, les conséquences. |
 | `corpus/phase-0/kit-de-depart/` | 10 classeurs fictifs avec 5 pièges, stables byte pour byte (SHA-256 `d4684841…92b4cc`). |
 
 ## 3. Le corpus
@@ -65,6 +65,7 @@ Dossier `tests/verite-terrain/`, avec son `LISEZ-MOI.md`. Un gabarit se remplit 
 | `01-titre-et-commentaire.json` | Rempli par l'utilisateur — **modifié, non commité**. |
 | `05-nombres-en-texte.json` | Rempli par l'utilisateur — **modifié, non commité**. |
 | `06-sous-totaux-au-milieu.json` | Rempli par l'utilisateur — **modifié, non commité**. |
+| `11-…` à `20-…` | Dix gabarits des classeurs **fabriqués** (décision 42), écrits d'après `scripts/generer_classeurs.py` ; la mesure du dossier sort en code 0. Ils ne remplacent aucun gabarit réel. |
 | `MASSE SALARIALE.json` | Vide : `redige_par`, `redige_le`, `feuille`, `ligne_entete`, `colonnes`. |
 | `MENAGER POUR TCD-.json` | Vide : mêmes champs. |
 | `PANNES.json` | Vide : mêmes champs sauf `feuille` (5 feuilles dans le classeur). |

@@ -13,8 +13,11 @@ Ce module prépare ce que l'écran E3 affiche, et rien de plus :
   T1.9) : les valeurs qui ne passent pas ce type, avec leur raison ;
 - les **conflits bloquants** (tâche T1.10) : ce que la colonne ne peut pas
   tenir, et la correction attendue, en clair ;
+- les **lignes écartées par vous** (tâche T1.12) : la détection propose, vous
+  ajoutez ou retirez les vôtres, et le profil se recalcule sans elles ;
 - la **validation** : le contrat de dataset (tâche T1.3) est construit avec les
-  choix de l'écran, ou refusé avec la liste de tout ce qui bloque.
+  choix de l'écran, ou refusé avec la liste de tout ce qui bloque ; une colonne
+  sans aucune valeur sort du contrat et la réponse la nomme (décision 47).
 
 Trois règles tenues :
 
@@ -27,8 +30,7 @@ Trois règles tenues :
   listées à part, et le profil se calcule sans elles.
 
 La validation n'écrit aucun fichier : c'est la route `POST /colonnes` qui
-enregistre le contrat obtenu dans l'historique (tâche T1.11). L'exclusion de
-lignes par vous est la tâche T1.12.
+enregistre le contrat obtenu dans l'historique (tâche T1.11).
 
 Usage :
 
@@ -311,12 +313,59 @@ def _colonne(
     }
 
 
+# Raison écrite sur une ligne que vous écartez : elle se distingue de la
+# raison de la détection, donc l'écran peut la nommer et la retirer.
+RAISON_VOUS = "exclue par vous"
+
+
+def _lignes_demandees(
+    demandees: Sequence[int] | None,
+    premiere: int,
+    derniere: int,
+    ecartees: Sequence[dict],
+) -> list[dict]:
+    """Lignes écartées par vous, vérifiées : dans la zone, une seule fois.
+
+    Une ligne hors de la zone de données, déjà écartée par la détection ou
+    demandée deux fois est refusée : elle ne disparaîtrait pas pour la raison
+    que vous croyez.
+    """
+    if not demandees:
+        return []
+    deja = {ligne["ligne"]: ligne["raison"] for ligne in ecartees}
+    ajoutees: list[dict] = []
+    vues: set[int] = set()
+    for brute in demandees:
+        if not isinstance(brute, int) or isinstance(brute, bool):
+            raise FichierRefuse("ligne", f"« {brute} » n'est pas un numéro de ligne")
+        if brute in vues:
+            raise FichierRefuse("ligne", f"la ligne {brute} est exclue deux fois")
+        vues.add(brute)
+        if brute in deja:
+            raise FichierRefuse(
+                "ligne", f"la ligne {brute} est déjà écartée ({deja[brute]})"
+            )
+        if not premiere <= brute <= derniere:
+            raise FichierRefuse(
+                "ligne",
+                f"la ligne {brute} sort de la zone de données "
+                f"({premiere} à {derniere})",
+            )
+        ajoutees.append({"ligne": brute, "raison": RAISON_VOUS})
+    return ajoutees
+
+
 def _lecture(
-    fichier: str, feuille: str, zone: dict | None, dossier: str | Path | None
+    fichier: str,
+    feuille: str,
+    zone: dict | None,
+    dossier: str | Path | None,
+    exclues: Sequence[int] | None = None,
 ) -> dict:
     """Grille, en-tête, numéros des lignes de données et lignes écartées.
 
     Une seule lecture sert l'écran, le recalcul d'une colonne et la validation.
+    `exclues` ajoute vos lignes à celles de la détection (tâche T1.12).
     """
     lu = lire_fichier(fichier, feuille, correction=zone, dossier=dossier)
     etat = lu["etat"]
@@ -328,8 +377,12 @@ def _lecture(
 
     premiere, derniere = _lignes(etat, bornes)
     ecartees = _ecartees(etat)
-    exclues = {ligne["ligne"] for ligne in ecartees}
-    numeros = [n for n in range(premiere, derniere + 1) if n not in exclues]
+    ecartees = sorted(
+        [*ecartees, *_lignes_demandees(exclues, premiere, derniere, ecartees)],
+        key=lambda ligne: ligne["ligne"],
+    )
+    hors = {ligne["ligne"] for ligne in ecartees}
+    numeros = [n for n in range(premiere, derniere + 1) if n not in hors]
     if not numeros:
         raise FichierRefuse(
             "donnees", f"« {feuille} » : aucune ligne de données à valider"
@@ -389,6 +442,7 @@ def colonnes_fichier(
     feuille: str,
     zone: dict | None = None,
     dossier: str | Path | None = None,
+    exclues: Sequence[int] | None = None,
 ) -> dict:
     """Colonnes proposées pour la validation, avec leurs profils et leurs alertes.
 
@@ -396,7 +450,11 @@ def colonnes_fichier(
     détection propose. Les lignes écartées ne sont pas profilées, mais elles
     sont listées : rien ne disparaît en silence.
     """
-    return _table(fichier, feuille, _lecture(fichier, feuille, zone, dossier))
+    return _table(
+        fichier,
+        feuille,
+        _lecture(fichier, feuille, zone, dossier, exclues=exclues),
+    )
 
 
 def profil_type(
@@ -408,6 +466,7 @@ def profil_type(
     zone: dict | None = None,
     dossier: str | Path | None = None,
     reponses: dict | None = None,
+    exclues: Sequence[int] | None = None,
 ) -> dict:
     """Profil d'une colonne recalculé pour le type et le rôle choisis (T1.9, T1.10).
 
@@ -423,7 +482,7 @@ def profil_type(
     # Une réponse aux dates inconnue est refusée ici comme par `POST /dates` et
     # par le contrat : sans cela, « aa/bb » se lirait comme jj/mm en silence.
     verifier_reponses(reponses)
-    lecture = _lecture(fichier, feuille, zone, dossier)
+    lecture = _lecture(fichier, feuille, zone, dossier, exclues=exclues)
     lettre = str(colonne or "").strip().upper()
     try:
         index = column_index_from_string(lettre)
@@ -452,12 +511,18 @@ def profil_type(
 # Validation : le contrat de dataset, ou la liste de ce qui bloque
 # --------------------------------------------------------------------------
 
-def _choix(propose: dict, colonnes: Sequence[dict] | None) -> tuple[dict, list[str]]:
+def _choix(
+    propose: dict, colonnes: Sequence[dict] | None
+) -> tuple[dict, list[str], list[str]]:
     """Choix par lettre de colonne : proposition, corrigée par l'écran.
 
     `confiance` vient toujours de la mesure, jamais du navigateur : l'écran
     n'a aucun fait à ajouter. Une lettre inconnue ou donnée deux fois est
     refusée, parce qu'elle ne désigne aucune colonne du fichier.
+
+    Une colonne sans aucune valeur n'a pas de type : elle sort du contrat et
+    sa lettre est rendue à part, pour que la validation puisse la nommer
+    (décision 47).
     """
     problemes: list[str] = []
     demandes: dict[str, dict] = {}
@@ -475,8 +540,12 @@ def _choix(propose: dict, colonnes: Sequence[dict] | None) -> tuple[dict, list[s
     # nom d'origine, la confiance et les alertes viennent de la mesure, faite
     # pour le type retenu (le type choisi, ou celui du fichier).
     choix: dict[str, dict] = {}
+    vides: list[str] = []
     for lettre, base in propose.items():
         demande = demandes.get(lettre, {})
+        if (demande.get("type") or base["type"]) == "vide":
+            vides.append(lettre)
+            continue
         choix[lettre] = {
             "nom": base["nom"],
             "intitule": (demande.get("intitule") or "").strip()
@@ -489,7 +558,7 @@ def _choix(propose: dict, colonnes: Sequence[dict] | None) -> tuple[dict, list[s
         }
     # Deux intitulés identiques rendraient toute requête ambiguë : c'est le
     # contrat qui le refuse, et lui seul, pour que la règle ne diverge pas.
-    return choix, problemes
+    return choix, problemes, vides
 
 
 def _regles_dates(
@@ -533,11 +602,25 @@ def _regles_dates(
     return regles
 
 
+def _refus(problemes: Sequence[str], vides: Sequence[str] = ()) -> dict:
+    """Réponse d'un refus : pas de contrat, les problèmes, et les colonnes vides.
+
+    Les colonnes vides sont nommées même quand la validation échoue pour une
+    autre raison : elles ne disparaissent d'aucune réponse (décision 47).
+    """
+    return {
+        "valide": False,
+        "contrat": None,
+        "problemes": list(problemes),
+        "colonnes_vides": list(vides),
+    }
+
+
 def valider_fichier(
     fichier: str,
     feuille: str,
     colonnes: Sequence[dict] | None = None,
-    lignes_exclues: Sequence[int] | None = None,
+    exclues: Sequence[int] | None = None,
     zone: dict | None = None,
     dossier: str | Path | None = None,
     dates: dict[str, dict] | None = None,
@@ -547,7 +630,8 @@ def valider_fichier(
     Rend `valide: False` et la liste des problèmes quand le contrat refuse :
     un refus est une réponse normale de la validation, pas une panne. Aucun
     fichier n'est écrit ici : la route `POST /colonnes` enregistre le contrat
-    valide (tâche T1.11).
+    valide (tâche T1.11). `colonnes_vides` nomme les colonnes laissées hors du
+    contrat parce qu'elles n'ont aucune valeur (décision 47).
     """
     # Un type choisi change les fautes : le profil est recalculé avant le
     # contrat, pour que ses alertes décrivent le type retenu (tâche T1.9). Un
@@ -567,14 +651,19 @@ def valider_fichier(
             choisie_valeur = entree.get(champ)
             if not choisie_valeur:
                 continue
+            # L'écran renvoie le type proposé : « vide » n'est pas un choix,
+            # c'est l'absence de valeur, et la colonne sort du contrat plus bas
+            # (décision 47).
+            if champ == "type" and choisie_valeur == "vide":
+                continue
             if choisie_valeur in connus:
                 choisie[champ] = choisie_valeur
             else:
                 problemes_choix.append(f"colonne {lettre} : {message(choisie_valeur)}")
         imposes[lettre] = choisie
     if problemes_choix:
-        return {"valide": False, "contrat": None, "problemes": problemes_choix}
-    lecture = _lecture(fichier, feuille, zone, dossier)
+        return _refus(problemes_choix)
+    lecture = _lecture(fichier, feuille, zone, dossier, exclues=exclues)
     table = _table(fichier, feuille, lecture, imposes)
     propose = {colonne["lettre"]: colonne for colonne in table["colonnes"]}
     problemes: list[str] = []
@@ -609,14 +698,12 @@ def valider_fichier(
         for message in colonne["bloquants"]
     ]
     if blocages:
-        return {"valide": False, "contrat": None, "problemes": blocages}
-    choix, problemes_choix = _choix(propose, colonnes)
+        return _refus(blocages)
+    choix, problemes_choix, vides = _choix(propose, colonnes)
     problemes.extend(problemes_choix)
     if problemes:
-        return {"valide": False, "contrat": None, "problemes": problemes}
+        return _refus(problemes, vides)
 
-    if lignes_exclues is None:
-        lignes_exclues = [ligne["ligne"] for ligne in table["lignes_exclues"]]
     try:
         contrat = construire_contrat(
             fichier=fichier,
@@ -627,9 +714,15 @@ def valider_fichier(
                 if lettre in regles
                 else choix[lettre]
                 for lettre in propose
+                if lettre in choix
             ],
-            lignes_exclues=lignes_exclues,
+            lignes_exclues=[ligne["ligne"] for ligne in table["lignes_exclues"]],
         )
     except ContratInvalide as erreur:
-        return {"valide": False, "contrat": None, "problemes": erreur.problemes}
-    return {"valide": True, "contrat": contrat, "problemes": []}
+        return _refus(erreur.problemes, vides)
+    return {
+        "valide": True,
+        "contrat": contrat,
+        "problemes": [],
+        "colonnes_vides": vides,
+    }

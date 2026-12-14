@@ -1085,3 +1085,106 @@ Suite complète : 250 tests OK, `next build` OK, `etat_phase0.py` code 0. À l'�
 **Correction du 13/12/2026 — une réponse inconnue est refusée par les deux routes.** `POST /colonne` recevait `dates` sans vérifier la valeur : `jour_mois: "aa/bb"` se lisait comme `jj/mm` en silence, alors que `POST /colonnes` la refusait par le contrat. La vérification vit maintenant dans `dates.verifier_reponses`, appelée par `dates.appliquer`, `validation.profil_type` et `validation._regles_dates` : `POST /dates`, `POST /colonne` et `POST /colonnes` rendent 400, code `reponse`, « « aa/bb » n'est pas un ordre de lecture : jj/mm ou mm/jj ». Un test compare les trois messages, caractère pour caractère.
 
 **Limites** : 3 tests dans `test_dates.py` (sans réponse, réponse jour/mois, réponse séries), 1 dans `test_profilage.py` (l'alerte d'ambiguïté s'efface, les fautes restent), 3 dans `test_validation.py` (confiance et alertes du contrat après la réponse ; les deux routes refusent une clé inconnue dans la réponse ; les deux routes refusent un ordre inconnu avec la phrase de `dates.appliquer`). L'écran n'a pas de test automatique : il a été vu à l'écran après ce changement, pas couvert par un test.
+
+## 46. Une ligne s'écarte par vous, et la détection garde les siennes
+
+**La question.** La détection écarte les lignes vides et les lignes de total, et l'écran E3 les liste sans les montrer réglables : la décision 37 l'avait renvoyé à T1.12. La spécification (§6.3) demande « la possibilité d'exclure des lignes (filtre d'exclusion simple) ». Faut-il envoyer à la validation la liste complète des lignes écartées, ou seulement les lignes que vous ajoutez ?
+
+**Les options.**
+
+| Option | Effet | Verdict |
+|---|---|---|
+| La liste complète vient de l'écran | Un écran qui oublie une ligne la réintègre dans le profil sans que personne l'ait décidé | Refusée : le contrat dépendrait d'une liste que l'écran recopie |
+| L'écran envoie ses propres lignes, la détection garde les siennes | Une seule source par décision : la détection propose, vous ajoutez | **Retenue** |
+| L'écran retire aussi les lignes de la détection | Une ligne de total redeviendrait une donnée sans qu'elle soit nommée nulle part | Refusée pour cette tâche ; demanderait une raison écrite |
+
+**La décision.** Les trois routes (`GET /colonnes`, `POST /colonne`, `POST /colonnes`) reçoivent `exclues` : la liste des numéros de ligne que vous écartez. La détection garde ses propres lignes, et les deux listes se réunissent :
+
+- `validation._lignes_demandees` vérifie chaque numéro : entier, dans la zone de données, pas déjà écarté par la détection, pas demandé deux fois. Un refus porte le code `ligne` et sa phrase : « la ligne 8 sort de la zone de données (3 à 7) », « la ligne 5 est déjà écartée (ligne vide) », « la ligne 4 est exclue deux fois ».
+- Les lignes demandées entrent dans `lignes_exclues` avec la raison `exclue par vous`, triées avec celles de la détection.
+- `_lecture` recalcule les numéros de données sans elles : tout le profil (complétude, cardinalité, fautes, confiance) décrit le tableau sans ces lignes.
+- Le contrat reçoit la réunion des deux listes ; `POST /colonnes` n'accepte plus une liste de lignes venue de l'écran, il la construit lui-même, pour qu'une ligne de la détection ne puisse pas disparaître d'un contrat.
+- L'écran E3 ajoute « Numéro de ligne à écarter » avec un bouton, liste les lignes avec leur raison, et offre « Remettre cette ligne » sur les vôtres seulement. Après un changement, il relit le tableau avec vos exclusions et redemande le profil des colonnes dont le type ou le rôle a été changé : aucun profil affiché ne décrit un autre tableau.
+
+**Résultat mesuré**
+
+Sur `04-dates-ambigues.xlsx`, feuille `Relevés`, API relancée :
+
+| Appel | Lignes de données | `lignes_exclues` |
+|---|---|---|
+| `GET /colonnes` | 18 | `[]` |
+| `GET /colonnes?exclues=4` | 17 | `[{"ligne": 4, "raison": "exclue par vous"}]` |
+| `POST /colonnes` avec `exclues: [4]` | — | contrat valide, `"lignes_exclues": [4]`, version 2 du schéma, enregistré |
+
+Sur `01-titre-et-commentaire.xlsx`, deux refus : `exclues=19` donne 400 « la ligne 19 est déjà écartée (ligne vide) », `exclues=99` donne 400 « la ligne 99 sort de la zone de données (7 à 20) ».
+
+À l'écran, sur `04-dates-ambigues.xlsx` : « Lignes de données 18 » devient « 17 », la liste affiche « ligne 4 — exclue par vous » avec son bouton, les colonnes passent à 17/17, et « Remettre cette ligne » ramène à 18. Une ligne 1 demandée affiche « Ce n'est pas passé — la ligne 1 sort de la zone de données (2 à 19) ».
+
+Suite complète : 257 tests OK, `next build` OK, `etat_phase0.py` code 0.
+
+**Conséquences assumées**
+
+- Écarter une ligne change les profils de toutes les colonnes : la complétude et les fautes décrivent le tableau que vous avez décidé, pas celui du fichier. Le fichier n'est pas modifié.
+- Une ligne de la détection ne se remet pas depuis l'écran. C'est un choix de cette tâche, pas une impossibilité : la remettre demanderait une décision de plus, avec sa raison.
+- Le contrat garde les numéros de ligne ; il ne garde pas la raison de chaque exclusion. L'historique dit combien de lignes sont exclues, pas lesquelles.
+
+**Limites**
+
+- La page n'a pas de test automatique : elle a été vue à l'écran, avec un clic par script, pas couverte par un test.
+- Défaut antérieur, atteignable par cette tâche : une colonne entièrement vide dans la zone (colonne `A` de `01-titre-et-commentaire.xlsx`) fait refuser le contrat par le schéma — « contrat.colonnes[0].type : 'vide' n'est pas un type connu » — message technique, et aucun choix de l'écran ne le lève. Exclure la seule ligne remplie d'une colonne rend ce défaut plus facile à atteindre. À trancher : accepter une colonne vide dans le contrat, ou la laisser hors du contrat en le disant.
+- 7 tests dans `test_validation.py` : profil sans la ligne, recalcul d'une colonne sans elle, contrat qui la garde, ligne hors zone, ligne déjà écartée, ligne demandée deux fois, toutes les lignes écartées.
+
+**Relecture du 14/12/2026.** Rien de vérifié ne change ; ce qui suit retire des répétitions et deux fragilités :
+
+- `_lecture` : la variable locale qui réutilisait le nom du paramètre `exclues` s'appelle maintenant `hors`, et les appels passent `exclues=` par mot-clé. Un nom réutilisé aurait laissé croire que le paramètre était encore là.
+- `valider_fichier` : les cinq réponses de refus passent par `_refus`, qui nomme toujours les colonnes vides. Une seule forme de refus, donc une seule à tenir à jour.
+- `_choix` : sa docstring dit « sa lettre » et non « son numéro ».
+- Page : une seule demande de profil (`demanderProfil`) sert les trois changements — type et rôle, réponse aux dates, lignes écartées — au lieu de trois corps JSON recopiés. `recharger` fait sa relecture et ses recalculs dans un seul appel, rend `false` quand le serveur refuse, et la saisie n'est vidée qu'en cas de succès : un numéro refusé reste à l'écran.
+- Page : un numéro non entier est refusé par l'écran avec sa phrase (« le numéro de ligne doit être un entier ») au lieu de partir au serveur et de revenir en 422 technique. La raison « exclue par vous » est une constante nommée, avec le renvoi à `validation.RAISON_VOUS`.
+
+Vérifié après la relecture : 262 tests OK, `next build` OK, et à l'écran sur `04-dates-ambigues.xlsx` : écarter la ligne 4 (18 → 17 lignes), passer la colonne `C` en « texte » (profil recalculé sur 17 lignes, 1 conflit), revenir à « décimal », valider (contrat valide, `lignes_exclues: [4]`), remettre la ligne (retour à 18), et un numéro `1.5` refusé par l'écran.
+
+## 47. Une colonne sans valeur sort du contrat, et la validation la nomme
+
+**La question.** Une colonne de la zone qui ne porte aucune valeur reçoit le type mesuré `vide` et le rôle `ignorée`. Le schéma du contrat ne connaît pas `vide` : la validation rendait donc `valide: false` avec « contrat.colonnes[0].type : 'vide' n'est pas un type connu (…) », un message de schéma qui ne nomme aucune action. Aucun choix de l'écran ne levait ce refus. La tâche T1.12 rend le cas plus facile à atteindre : écarter la seule ligne remplie d'une colonne la vide.
+
+**Les options.**
+
+| Option | Effet | Verdict |
+|---|---|---|
+| Ajouter `vide` aux types du contrat (schéma version 3) | Le contrat décrit toutes les colonnes de la zone, mais un type qui ne décrit aucune donnée entre dans le vocabulaire du produit et dans celui du dashboard | Refusée : un contrat décrit des colonnes de données |
+| Laisser la colonne hors du contrat, et la nommer dans la réponse | Le contrat ne décrit que des colonnes qui portent des valeurs ; rien ne disparaît en silence | **Retenue** |
+| Refuser avec une phrase claire, sans issue | L'utilisateur reste bloqué sans action possible | Refusée |
+
+**La décision.** Une colonne dont le type retenu est `vide` n'entre pas dans le contrat :
+
+- `validation._choix` l'écarte et rend ses lettres à part ; `valider_fichier` les rend dans `colonnes_vides`, sur chaque réponse, valide ou refusée.
+- Le type `vide` renvoyé par l'écran n'est pas un choix : c'est la proposition recopiée. Il est ignoré au lieu d'être refusé comme un type inconnu.
+- Un type choisi par vous sur une colonne vide la fait entrer dans le contrat : c'est votre décision, et le profil dit qu'elle n'a aucune valeur.
+- L'écran affiche « vide (aucune valeur) » dans le menu du type, et, après validation, « Colonne(s) laissée(s) hors du contrat, car sans aucune valeur : A. Choisissez-leur un type pour les y faire entrer. »
+- Le schéma ne change pas : il reste en version 2, et un contrat qui porterait `vide` est toujours refusé.
+
+**Résultat mesuré**
+
+Sur `01-titre-et-commentaire.xlsx`, feuille `Ventes`, API relancée :
+
+| Demande | Valide | Colonnes du contrat | `colonnes_vides` |
+|---|---|---|---|
+| Aucun choix | oui | Date, Client, Produit, Quantité, Montant HT, G | `["A"]` |
+| `colonnes: [{"lettre": "A", "type": "vide"}]` | oui | les six mêmes | `["A"]` |
+| `colonnes: [{"lettre": "A", "type": "texte"}]` | oui | A, Date, Client, Produit, Quantité, Montant HT, G | `[]` |
+
+À l'écran, sur le même classeur : le menu du type de la colonne `A` affiche « vide (aucune valeur) », *Valider le tableau* donne « Contrat prêt — enregistré en version 3 », puis « Colonne(s) laissée(s) hors du contrat, car sans aucune valeur : A. », et le contrat affiché porte six colonnes.
+
+Suite complète : 262 tests OK, `next build` OK, `etat_phase0.py` code 0.
+
+**Conséquences assumées**
+
+- Le contrat ne décrit pas toutes les colonnes de la zone : il décrit celles qui portent des données. La réponse le dit, et l'écran le répète.
+- Un fichier de même structure dont cette colonne serait remplie la verra signalée comme nouvelle colonne (spécification, critère E1) : c'est le comportement voulu, pas un oubli.
+- Le refus de schéma reste possible pour un contrat écrit à la main avec `vide` : le schéma n'est pas élargi.
+
+**Limites**
+
+- 5 tests dans `test_validation.py` : colonne vide hors du contrat et nommée, type `vide` renvoyé par l'écran accepté, type choisi qui la garde, exclusion de la seule ligne remplie qui vide la colonne, schéma qui refuse toujours `vide`.
+- La page n'a pas de test automatique : elle a été vue à l'écran, avec un clic par script.

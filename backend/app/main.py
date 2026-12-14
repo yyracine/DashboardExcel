@@ -11,7 +11,7 @@ devine pas à partir d'un texte technique (critère E3).
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
@@ -86,6 +86,7 @@ class ProfilDemande(BaseModel):
     role: str | None = None
     zone: ZoneChoisie | None = None
     dates: ReponseDate | None = None
+    exclues: list[int] | None = None
 
 
 class ValidationColonnes(BaseModel):
@@ -94,7 +95,7 @@ class ValidationColonnes(BaseModel):
     fichier: str
     feuille: str
     colonnes: list[ChoixColonne] | None = None
-    lignes_exclues: list[int] | None = None
+    exclues: list[int] | None = None
     zone: ZoneChoisie | None = None
     dates: dict[str, ReponseDate] | None = None
 
@@ -185,8 +186,13 @@ def colonnes(
     derniere_ligne: int | None = None,
     premiere_colonne: int | None = None,
     derniere_colonne: int | None = None,
+    exclues: list[int] | None = Query(default=None),
 ) -> dict:
-    """Colonnes proposées pour la validation : type, rôle, confiance, alertes."""
+    """Colonnes proposées pour la validation : type, rôle, confiance, alertes.
+
+    `exclues` porte les lignes que vous écartez (tâche T1.12) ; la détection
+    écarte les siennes, et le profil se calcule sans les unes ni les autres.
+    """
     try:
         zone = validation.zone_demandee(
             {
@@ -197,7 +203,9 @@ def colonnes(
                 "derniere_colonne": derniere_colonne,
             }
         )
-        return validation.colonnes_fichier(fichier, feuille, zone=zone)
+        return validation.colonnes_fichier(
+            fichier, feuille, zone=zone, exclues=exclues
+        )
     except FichierRefuse as erreur:
         return _reponse_refus(erreur)
 
@@ -216,6 +224,7 @@ def colonne_recalculee(demande: ProfilDemande) -> dict:
             reponses=(
                 demande.dates.model_dump(exclude_none=True) if demande.dates else None
             ),
+            exclues=demande.exclues,
         )
     except FichierRefuse as erreur:
         return _reponse_refus(erreur)
@@ -233,7 +242,7 @@ def colonnes_validees(choix: ValidationColonnes) -> dict:
             choix.fichier,
             choix.feuille,
             colonnes=[c.model_dump() for c in choix.colonnes or []],
-            lignes_exclues=choix.lignes_exclues,
+            exclues=choix.exclues,
             zone=_zone(choix.zone),
             dates={
                 lettre: reponse.model_dump(exclude_none=True)

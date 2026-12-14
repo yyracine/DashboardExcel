@@ -22,6 +22,10 @@
  * Les règles bloquantes (tâche T1.10) viennent du serveur avec chaque colonne :
  * un conflit est listé avec la correction attendue, et le bouton de validation
  * reste désactivé tant qu'il en existe un.
+ *
+ * Les lignes écartées (tâche T1.12) : la détection propose, vous ajoutez vos
+ * lignes et vous pouvez retirer les vôtres. Le serveur reprofile tout sans
+ * elles, et le contrat garde leurs numéros.
  */
 
 import Link from "next/link";
@@ -33,6 +37,9 @@ const API_URL =
 
 const TYPES = ["entier", "décimal", "date", "texte", "booléen", "mixte"];
 const ROLES = ["date", "dimension", "mesure", "ignorée"];
+// Raison que le serveur écrit sur une ligne que vous écartez : c'est elle qui
+// distingue vos lignes de celles de la détection (`validation.RAISON_VOUS`).
+const RAISON_VOUS = "exclue par vous";
 const CHAMPS_ZONE = [
   "entete_ligne",
   "premiere_ligne",
@@ -99,6 +106,7 @@ type Validation = {
   valide: boolean;
   contrat: Record<string, unknown> | null;
   problemes: string[];
+  colonnes_vides?: string[];
   enregistrement?: Enregistrement;
   versions?: Version[];
 };
@@ -174,6 +182,8 @@ function Contenu() {
   const [application, setApplication] = useState<Application | null>(null);
   const [reponses, setReponses] = useState<Record<string, ReponseDates>>({});
   const [noteDates, setNoteDates] = useState("");
+  const [exclues, setExclues] = useState<number[]>([]);
+  const [saisieLigne, setSaisieLigne] = useState("");
 
   useEffect(() => {
     if (!fichier || !feuille) {
@@ -202,6 +212,8 @@ function Contenu() {
         setApplication(null);
         setReponses({});
         setNoteDates("");
+        setExclues([]);
+        setSaisieLigne("");
       })
       .catch((probleme: unknown) => setErreur(messageDe(probleme)))
       .finally(() => setChargement(""));
@@ -242,6 +254,15 @@ function Contenu() {
     setValidation(null);
   }
 
+  /** Adresse des colonnes avec vos exclusions (tâche T1.12). */
+  function urlColonnes(excluesSuivantes: number[]): string {
+    const parametresUrl = new URLSearchParams(parametres.toString());
+    for (const ligne of excluesSuivantes) {
+      parametresUrl.append("exclues", String(ligne));
+    }
+    return `/colonnes?${parametresUrl.toString()}`;
+  }
+
   function zoneDemandee(): Record<string, number> | null {
     const zone: Record<string, number> = {};
     for (const champ of CHAMPS_ZONE) {
@@ -252,6 +273,74 @@ function Contenu() {
       zone[champ] = Number(valeur);
     }
     return zone;
+  }
+
+  /** Profil recalculé d'une colonne pour un choix, une réponse et des lignes.
+   *
+   * Une seule demande pour les trois changements de l'écran : le type et le
+   * rôle choisis, la réponse aux dates, et les lignes que vous écartez.
+   */
+  function demanderProfil(
+    lettre: string,
+    choixColonne: Choix,
+    excluesDemandees: number[],
+    dates?: ReponseDates,
+  ): Promise<Colonne> {
+    return appeler<Colonne>("/colonne", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        fichier,
+        feuille,
+        colonne: lettre,
+        type: choixColonne.type,
+        role: choixColonne.role,
+        zone: zoneDemandee(),
+        dates,
+        exclues: excluesDemandees,
+      }),
+    });
+  }
+
+  /** Recharge le tableau sans vos lignes, en gardant vos autres choix.
+   *
+   * Le profil de chaque colonne change quand une ligne quitte le tableau : le
+   * serveur les recalcule tous, et les profils recalculés pour un type choisi
+   * sont redemandés pour que l'écran ne montre pas un profil périmé. Rend
+   * `false` quand le serveur refuse : l'appelant n'a rien à appliquer.
+   */
+  async function recharger(excluesSuivantes: number[]): Promise<boolean> {
+    const suivante = await lancer("relecture du tableau", async () => {
+      const table2 = await appeler<Table>(urlColonnes(excluesSuivantes));
+      const aRecalculer = table2.colonnes.filter((colonne) => {
+        const courant = choix[colonne.lettre];
+        return (
+          courant &&
+          (courant.type !== colonne.type || courant.role !== colonne.role)
+        );
+      });
+      const profils2 = await Promise.all(
+        aRecalculer.map((colonne) =>
+          demanderProfil(
+            colonne.lettre,
+            choix[colonne.lettre],
+            excluesSuivantes,
+          ),
+        ),
+      );
+      return {
+        table: table2,
+        profils: Object.fromEntries(profils2.map((p) => [p.lettre, p])),
+      };
+    });
+    if (!suivante) {
+      return false;
+    }
+    setTable(suivante.table);
+    setExclues(excluesSuivantes);
+    setProfils(suivante.profils);
+    setValidation(null);
+    return true;
   }
 
   /** Appel au serveur avec son message d'attente ; un refus s'affiche.
@@ -284,22 +373,10 @@ function Contenu() {
   async function recalculer(lettre: string, changement: Partial<Choix>) {
     const avant = choix[lettre];
     modifierChoix(lettre, changement);
-    const { type, role } = { ...avant, ...changement };
+    const { type } = { ...avant, ...changement };
     const profil = await lancer(
       `recalcul du profil de la colonne ${lettre}`,
-      () =>
-        appeler<Colonne>("/colonne", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            fichier,
-            feuille,
-            colonne: lettre,
-            type,
-            role,
-            zone: zoneDemandee(),
-          }),
-        }),
+      () => demanderProfil(lettre, { ...avant, ...changement }, exclues),
     );
     if (profil) {
       setProfils((actuel) => ({ ...actuel, [lettre]: profil }));
@@ -335,7 +412,7 @@ function Contenu() {
             lettre: c.lettre,
             ...choix[c.lettre],
           })),
-          lignes_exclues: table.lignes_exclues.map((l) => l.ligne),
+          exclues,
           zone: zoneDemandee(),
           dates: reponses,
         }),
@@ -370,21 +447,8 @@ function Contenu() {
       setNoteDates("");
       // La réponse change la confiance et les alertes de la colonne : le
       // serveur la reprofile tout de suite, et la ligne suit (décision 45).
-      const choixCourant = choix[lettre];
       const profil = await lancer(`recalcul de la colonne ${lettre}`, () =>
-        appeler<Colonne>("/colonne", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            fichier,
-            feuille,
-            colonne: lettre,
-            type: choixCourant?.type,
-            role: choixCourant?.role,
-            zone: zoneDemandee(),
-            dates: gardees[lettre],
-          }),
-        }),
+        demanderProfil(lettre, choix[lettre], exclues, gardees[lettre]),
       );
       if (profil) {
         setProfils((actuel) => ({ ...actuel, [lettre]: profil }));
@@ -493,6 +557,9 @@ function Contenu() {
                               void recalculer(c.lettre, { type: e.target.value })
                             }
                           >
+                            {(choix[c.lettre]?.type ?? c.type) === "vide" && (
+                              <option value="vide">vide (aucune valeur)</option>
+                            )}
                             {TYPES.map((type) => (
                               <option key={type} value={type}>
                                 {type}
@@ -737,20 +804,73 @@ function Contenu() {
           <section className="carte">
             <h2>Lignes écartées</h2>
             {table.lignes_exclues.length === 0 ? (
-              <p>Aucune ligne écartée par la détection.</p>
+              <p>Aucune ligne écartée.</p>
             ) : (
               <ul>
                 {table.lignes_exclues.map((ligne) => (
                   <li key={ligne.ligne}>
                     ligne {ligne.ligne} — {ligne.raison}
+                    {ligne.raison === RAISON_VOUS && (
+                      <>
+                        {" "}
+                        <button
+                          type="button"
+                          disabled={chargement !== ""}
+                          onClick={() =>
+                            void recharger(
+                              exclues.filter((numero) => numero !== ligne.ligne),
+                            )
+                          }
+                        >
+                          Remettre cette ligne
+                        </button>
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>
             )}
             <p className="adresse">
-              Cette liste est celle de la détection. Choisir vous-même les
-              lignes à exclure viendra avec la tâche T1.12.
+              La détection écarte les lignes vides et les totaux. Vous pouvez
+              écarter aussi une ligne de données : le profil de chaque colonne
+              se recalcule sans elle, et le contrat garde son numéro.
             </p>
+            <div className="boutons">
+              <label htmlFor="ligne-a-ecarter">Numéro de ligne à écarter</label>
+              <input
+                id="ligne-a-ecarter"
+                type="number"
+                step={1}
+                min={table.premiere_ligne}
+                max={table.derniere_ligne}
+                value={saisieLigne}
+                onChange={(e) => setSaisieLigne(e.target.value)}
+              />
+              <button
+                type="button"
+                disabled={chargement !== "" || saisieLigne === ""}
+                onClick={() => {
+                  const numero = Number(saisieLigne);
+                  if (!Number.isInteger(numero)) {
+                    setErreur("le numéro de ligne doit être un entier");
+                    return;
+                  }
+                  void recharger([...exclues, numero]).then((fait) => {
+                    if (fait) {
+                      setSaisieLigne("");
+                    }
+                  });
+                }}
+              >
+                Écarter cette ligne
+              </button>
+            </div>
+            {exclues.length > 0 && (
+              <p className="adresse">
+                Écartées par vous : {exclues.join(", ")}. Le tableau compte{" "}
+                {table.nb_lignes} ligne(s) de données.
+              </p>
+            )}
           </section>
 
           <section className="carte">
@@ -804,6 +924,13 @@ function Contenu() {
                   </p>
                 ) : (
                   <p>Le contrat de dataset est valide.</p>
+                )}
+                {(validation.colonnes_vides ?? []).length > 0 && (
+                  <p className="adresse">
+                    Colonne(s) laissée(s) hors du contrat, car sans aucune
+                    valeur : {(validation.colonnes_vides ?? []).join(", ")}.
+                    Choisissez-leur un type pour les y faire entrer.
+                  </p>
                 )}
                 {Object.keys(reponses).length > 0 && (
                   <>

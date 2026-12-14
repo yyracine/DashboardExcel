@@ -14,7 +14,9 @@ fautives ; l'absence de faits de dates sur une colonne de nombres ; le contrat
 de dataset construit avec les choix de l'écran, et chaque refus qui le bloque ;
 le profil recalculé pour un type choisi (tâche T1.9), avec les valeurs qui ne
 passent pas ce type ; les règles bloquantes et leurs messages (tâche T1.10),
-avec le refus de la validation qu'elles provoquent.
+avec le refus de la validation qu'elles provoquent ; les lignes que vous
+écartez (tâche T1.12), leur recalcul et leur refus ; une colonne sans valeur,
+laissée hors du contrat et nommée (décision 47).
 
 Ce qui n'est pas vérifié ici : l'affichage (la page
 `frontend/app/colonnes/page.tsx` n'a pas de test dans le projet), la détection
@@ -403,6 +405,178 @@ class TestValidation(Base):
             table["lignes_exclues"], [{"ligne": 5, "raison": "ligne vide"}]
         )
         self.assertEqual(table["origine"], "vous")
+
+
+class TestLignesExclues(Base):
+    """Tâche T1.12 : les lignes que vous écartez.
+
+    Le classeur de `Base` a un en-tête en ligne 2, des données aux lignes 3 à
+    6, une ligne vide (5) et un total (7) écartés par la détection : trois
+    lignes de données, dont la ligne 4 qui porte un nombre écrit en texte.
+    """
+
+    def test_ligne_exclue_quitte_le_profil(self) -> None:
+        avant = self.colonne(self.table(), "C")
+        self.assertEqual((avant["nb_lignes"], avant["fautives_total"]), (3, 1))
+
+        table = self.table(exclues=[4])
+        apres = self.colonne(table, "C")
+        self.assertEqual((apres["nb_lignes"], apres["fautives_total"]), (2, 0))
+        self.assertEqual(table["nb_lignes"], 2)
+        self.assertEqual(
+            table["lignes_exclues"],
+            [
+                {"ligne": 4, "raison": "exclue par vous"},
+                {"ligne": 5, "raison": "ligne vide"},
+                {"ligne": 7, "raison": "ligne de total « TOTAL »"},
+            ],
+        )
+
+    def test_ligne_exclue_quitte_aussi_le_recalcul_d_une_colonne(self) -> None:
+        profil = profil_type(
+            "budget.xlsx",
+            "Ventes",
+            "C",
+            "texte",
+            dossier=self.dossier,
+            exclues=[4],
+        )
+        self.assertEqual(profil["nb_lignes"], 2)
+        self.assertEqual(profil["fautives_total"], 2)
+        self.assertEqual(
+            {valeur["ligne"] for valeur in profil["valeurs"]}, {3, 6}
+        )
+
+    def test_contrat_garde_les_lignes_ecartees(self) -> None:
+        resultat = valider_fichier(
+            "budget.xlsx", "Ventes", exclues=[4], dossier=self.dossier
+        )
+        self.assertTrue(resultat["valide"], resultat["problemes"])
+        self.assertEqual(resultat["contrat"]["lignes_exclues"], [4, 5, 7])
+
+    def test_ligne_hors_zone_refusee(self) -> None:
+        with self.assertRaises(FichierRefuse) as refus:
+            self.table(exclues=[8])
+        self.assertEqual(refus.exception.code, "ligne")
+        self.assertEqual(
+            str(refus.exception),
+            "la ligne 8 sort de la zone de données (3 à 7)",
+        )
+
+    def test_ligne_deja_ecartee_refusee(self) -> None:
+        with self.assertRaises(FichierRefuse) as refus:
+            self.table(exclues=[5])
+        self.assertEqual(refus.exception.code, "ligne")
+        self.assertEqual(
+            str(refus.exception), "la ligne 5 est déjà écartée (ligne vide)"
+        )
+
+    def test_ligne_exclue_deux_fois_refusee(self) -> None:
+        with self.assertRaises(FichierRefuse) as refus:
+            self.table(exclues=[4, 4])
+        self.assertEqual(refus.exception.code, "ligne")
+        self.assertEqual(str(refus.exception), "la ligne 4 est exclue deux fois")
+
+    def test_toutes_les_lignes_ecartees_refusees(self) -> None:
+        with self.assertRaises(FichierRefuse) as refus:
+            self.table(zone=ZONE, exclues=[3, 4, 6])
+        self.assertEqual(refus.exception.code, "donnees")
+        self.assertIn("aucune ligne de données", str(refus.exception))
+
+
+class TestColonneVide(Base):
+    """Décision 47 : une colonne sans aucune valeur sort du contrat, nommée.
+
+    Le contrat n'a pas de type « vide » : une colonne vide n'a pas de type à
+    décrire. Elle est donc laissée hors du contrat, et la validation dit
+    laquelle, pour que rien ne disparaisse en silence.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.fabriquer(
+            [
+                ["Date", "Vide", "Montant"],
+                ["03/04/2026", None, 10.0],
+                ["05/04/2026", None, 20.0],
+            ],
+            nom="trou.xlsx",
+        )
+
+    def test_colonne_vide_sort_du_contrat_et_est_nommee(self) -> None:
+        resultat = valider_fichier("trou.xlsx", "Ventes", dossier=self.dossier)
+        self.assertTrue(resultat["valide"], resultat["problemes"])
+        self.assertEqual(
+            [c["nom"] for c in resultat["contrat"]["colonnes"]],
+            ["Date", "Montant"],
+        )
+        self.assertEqual(resultat["colonnes_vides"], ["B"])
+
+    def test_type_vide_renvoye_par_l_ecran_n_est_pas_un_refus(self) -> None:
+        # L'écran renvoie le type proposé de chaque colonne : « vide » est
+        # l'absence de valeur, pas un choix à refuser.
+        resultat = valider_fichier(
+            "trou.xlsx",
+            "Ventes",
+            colonnes=[{"lettre": "B", "type": "vide"}],
+            dossier=self.dossier,
+        )
+        self.assertTrue(resultat["valide"], resultat["problemes"])
+        self.assertEqual(resultat["colonnes_vides"], ["B"])
+
+    def test_type_choisi_sur_une_colonne_vide_la_garde(self) -> None:
+        resultat = valider_fichier(
+            "trou.xlsx",
+            "Ventes",
+            colonnes=[{"lettre": "B", "type": "texte"}],
+            dossier=self.dossier,
+        )
+        self.assertTrue(resultat["valide"], resultat["problemes"])
+        self.assertEqual(
+            [c["nom"] for c in resultat["contrat"]["colonnes"]],
+            ["Date", "Vide", "Montant"],
+        )
+        self.assertEqual(resultat["colonnes_vides"], [])
+
+    def test_exclure_la_seule_ligne_remplie_vide_la_colonne(self) -> None:
+        self.fabriquer(
+            [
+                ["Date", "Note", "Montant"],
+                ["03/04/2026", "a", 10.0],
+                ["05/04/2026", None, 20.0],
+            ],
+            nom="une-note.xlsx",
+        )
+        resultat = valider_fichier(
+            "une-note.xlsx", "Ventes", exclues=[2], dossier=self.dossier
+        )
+        self.assertTrue(resultat["valide"], resultat["problemes"])
+        self.assertEqual(
+            [c["nom"] for c in resultat["contrat"]["colonnes"]],
+            ["Date", "Montant"],
+        )
+        self.assertEqual(resultat["colonnes_vides"], ["B"])
+
+    def test_le_schema_du_contrat_ne_connait_toujours_pas_vide(self) -> None:
+        from backend.app.contrat import ContratInvalide, construire_contrat
+
+        with self.assertRaises(ContratInvalide) as refus:
+            construire_contrat(
+                fichier="trou.xlsx",
+                feuille="Ventes",
+                zone="A1:C3",
+                colonnes=[
+                    {
+                        "nom": "Vide",
+                        "intitule": "Vide",
+                        "type": "vide",
+                        "role": "ignorée",
+                        "confiance": "à vérifier",
+                        "alertes": [],
+                    }
+                ],
+            )
+        self.assertIn("'vide' n'est pas un type connu", " ; ".join(refus.exception.problemes))
 
 
 class TestRefus(Base):

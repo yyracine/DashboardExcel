@@ -330,6 +330,7 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 
 | Date | Ce qui a été fait |
 |---|---|
+| 14/12/2026 | Commit `fc6a29d` (T1.13, décision 48, relecture et mesure A1 à A9, 8 fichiers) poussé ; CI verte (run 49411943168, conclusion `success`). Les gabarits `01`, `05` et `06` sont restés hors index. |
 | 14/12/2026 | **T1.13** : le parcours complet sur tout le corpus. `backend/app/donnees.py` (`lire_contrat` : zone du contrat, en-tête retrouvé par les intitulés sur un ou deux niveaux, lignes écartées non lues, `regle_dates` appliquée par `dates.convertir`, colonnes hors contrat nommées) ; `scripts/bout_en_bout.py` (import → détection → profilage → contrat → lecture, 25 classeurs, codes 0/1/2, `--ordre` pour la mesure) ; `dates.convertir` partagé avec `dates.appliquer`. Correction trouvée : un en-tête sur deux lignes comptait sa seconde ligne comme une donnée (`validation._lignes`, `dates._colonne`). `DECISIONS.md` §48, 11 tests dans `test_donnees.py`. Mesure : 24 contrats valides sur 25 (96 %), 1 refusé (`12-effectifs-deux-niveaux.xlsx`, deux intitulés identiques), 0 erreur non gérée, 91 dates converties avec `--ordre jj/mm`. Relecture du même jour : code simplifié, une régression corrigée (feuille sans ligne de données), 3 tests de plus. Suite : 276 tests OK, `etat_phase0.py` code 0. |
 | 13/12/2026 | **T1.11** : persistance et versionnement du contrat. `contrat.enregistrer_version` (dossier `contrats/<fichier>-<feuille>/`, `vN.json`, aucune réécriture, contrat identique au dernier non dupliqué), `lister_versions`, `charger_version`, `nom_dossier_contrat` ; `_ecrire` partagé avec `enregistrer_contrat`. `POST /colonnes` enregistre le contrat valide et rend `enregistrement` puis `versions`. L'écran E3 affiche le numéro et l'historique reçu. `DECISIONS.md` §43, 12 tests dans `test_contrat.py`, 3 dans `test_validation.py`. Mesure réelle sur `PANNES.xlsx` : v1 écrite, seconde validation `nouvelle: false`, historique à une version. Suite : 233 tests OK, `next build` OK, `etat_phase0.py` code 0. |
 | 13/12/2026 | Commit `6a6f9e9` (T1.11, 8 fichiers) poussé ; CI verte (run 49164702820, conclusion `success`). Les gabarits `01`, `05` et `06` sont restés hors index. |
@@ -397,7 +398,7 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
  M tests/verite-terrain/06-sous-totaux-au-milieu.json (rempli par l'utilisateur)
 ```
 
-T1.1 à T1.12 sont commités et poussés, décisions 44 à 47 comprises. Les dix classeurs d'épreuve (décision 41), leurs dix gabarits (décision 42), le générateur, le `.gitignore`, le `--dossier` relatif de `mesurer_detection.py` et les deux notices sont commités et poussés, avec la relecture de T1.10. La CI se lit sur la page Actions du dépôt ; `git log -1 --oneline` donne le dernier commit.
+T1.1 à T1.13 sont commités et poussés, décision 48 comprise (T1.13, sa relecture et la mesure A1 à A9). Les dix classeurs d'épreuve (décision 41), leurs dix gabarits (décision 42), le générateur, le `.gitignore`, le `--dossier` relatif de `mesurer_detection.py` et les deux notices sont commités et poussés, avec la relecture de T1.10. La CI se lit sur la page Actions du dépôt ; `git log -1 --oneline` donne le dernier commit.
 
 Ces trois fichiers appartiennent à l'utilisateur : ne pas les committer sans demande explicite (`AGENT.md` §3).
 

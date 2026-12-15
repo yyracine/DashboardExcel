@@ -1398,9 +1398,9 @@ Vérifié après la relecture : 276 tests OK, `etat_phase0.py` code 0, et la mes
 - La correction demande une décision séparée et un changement de code, qui n'est pas fait ici : lire les marques en UTF-16LE (ou reconnaître un conteneur OLE2 porté par une extension `.xlsx`/`.xlsm` comme protégé) et écrire les noms de flux du test factice en UTF-16LE, comme un vrai conteneur. Le vrai fichier mesuré est supprimé ; la mesure est donc manuelle et non rejouée par la CI.
 - Aucun changement du corpus réel : `etat_phase0.py` reste à 5 fichiers réels sur 15, et le code n'est pas changé.
 
-**État** : tranché le 15/12/2026, option B retenue ; sa mesure a réfuté l'option A et révélé un défaut du code. Aucun code, aucun test ni la spécification ne changent. A8 reste ouvert ; la correction est à décider.
+**État** : tranché le 15/12/2026, option B retenue ; sa mesure a réfuté l'option A et révélé un défaut du code. Aucun code, aucun test ni la spécification ne changent. A8 reste ouvert ; la correction est tranchée par la décision 52.
 
-## 52. Corriger le refus `protege` : lire les noms de flux OLE2 en UTF-16LE (proposition, non tranchée)
+## 52. Corriger le refus `protege` : lire les noms de flux OLE2 en UTF-16LE (option A retenue le 15/12/2026)
 
 **La question.** La mesure de la décision 51 a montré que le refus `protege` ne se déclenche pas sur un vrai classeur chiffré par Excel. `importation.lister_feuilles` reconnaît un conteneur OLE2 par sa signature (`SIGNATURE_OLE2`), puis cherche dans les 16 premiers Ko les marques `b"EncryptionInfo"` et `b"EncryptedPackage"` en **ASCII** (`MARQUES_CHIFFREMENT`). Or un conteneur OLE2 écrit les noms de ses flux en **UTF-16LE** : dans le fichier mesuré, `EncryptedPackage` commence à l'octet 1 152 et `EncryptionInfo` à l'octet 3 328, en UTF-16LE, et aucun des deux n'existe en ASCII. Le fichier tombe donc dans le refus `format` (« contenu au format Excel 97-2003 malgré une extension récente ; enregistrez une copie en .xlsx »), explicite mais faux. Le test factice de `tests/test_importation.py` écrit ces marques en ASCII et ne voit pas le défaut. Comment corriger cela sans changer la règle du produit (un classeur chiffré n'est jamais ouvert) ?
 
@@ -1413,18 +1413,18 @@ Vérifié après la relecture : 276 tests OK, `etat_phase0.py` code 0, et la mes
 
 **Les options.**
 
-| Option | Effet | Avantage | Réserve |
-|---|---|---|---|
-| A. Chercher les deux marques **en UTF-16LE** dans les 16 premiers Ko | Une seule constante change de forme (`MARQUES_CHIFFREMENT` encodées en UTF-16LE) ; le reste de la règle ne bouge pas | Correction minimale, sans dépendance ; c'est exactement ce que le fichier mesuré contient (marques à 1 152 et 3 328 octets, dans la fenêtre) ; garde la distinction avec un `.xls` renommé | Suppose que les noms de flux tombent toujours dans les 16 premiers Ko ; vrai sur le fichier mesuré par Excel, non garanti pour tout conteneur |
-| B. Comme A, mais chercher en UTF-16LE dans une fenêtre plus grande (par exemple 64 Ko) ou dans tout le fichier | Plus de fichiers couverts | Lève en pratique la réserve d'A | Lire tout un fichier jusqu'à 50 Mo pour le refuser coûte du temps ; une fenêtre plus grande reste une convention non prouvée ; le gain sur A n'est pas mesuré |
-| C. Refuser en `protege` tout conteneur OLE2 porté par une extension `.xlsx`/`.xlsm`, sans chercher de marque | Règle plus simple : OLE2 sous extension moderne = protégé | Aucune marque à chercher, donc plus de dépendance à leur place | Un ancien `.xls` renommé en `.xlsx` recevrait `protege` au lieu de `format` : le motif serait faux pour lui. Pour rester honnête, la phrase devrait nommer les deux causes (« protégé par mot de passe, ou ancien .xls renommé »), donc on perd le motif précis de la décision 33 |
-| D. Lire le répertoire du conteneur OLE2 (en-tête CFB, secteur du répertoire, entrées de 64 octets, noms en UTF-16LE) et y chercher les deux flux | Décide sur la structure réelle du conteneur, pas sur une fenêtre d'octets | Exacte pour toute taille et toute disposition ; ne dépend d'aucune fenêtre | Demande d'écrire un petit lecteur de conteneur OLE2 (en-têtes, secteurs, chaîne FAT), du code et des tests en plus pour une décision qui n'ouvre jamais le fichier ; risque de bogues sur un conteneur exotique |
+| Option | Effet | Avantage | Réserve | Verdict |
+|---|---|---|---|---|
+| A. Chercher les deux marques **en UTF-16LE** dans les 16 premiers Ko | Une seule constante change de forme (`MARQUES_CHIFFREMENT` encodées en UTF-16LE) ; le reste de la règle ne bouge pas | Correction minimale, sans dépendance ; c'est exactement ce que le fichier mesuré contient (marques à 1 152 et 3 328 octets, dans la fenêtre) ; garde la distinction avec un `.xls` renommé | Suppose que les noms de flux tombent toujours dans les 16 premiers Ko ; vrai sur le fichier mesuré par Excel, non garanti pour tout conteneur | **Retenue le 15/12/2026** : la mesure de confirmation rend `protege` |
+| B. Comme A, mais chercher en UTF-16LE dans une fenêtre plus grande (par exemple 64 Ko) ou dans tout le fichier | Plus de fichiers couverts | Lève en pratique la réserve d'A | Lire tout un fichier jusqu'à 50 Mo pour le refuser coûte du temps ; une fenêtre plus grande reste une convention non prouvée ; le gain sur A n'est pas mesuré | Refusée : aucune mesure ne montre le besoin ; à reprendre si un vrai fichier échoue malgré A |
+| C. Refuser en `protege` tout conteneur OLE2 porté par une extension `.xlsx`/`.xlsm`, sans chercher de marque | Règle plus simple : OLE2 sous extension moderne = protégé | Aucune marque à chercher, donc plus de dépendance à leur place | Un ancien `.xls` renommé en `.xlsx` recevrait `protege` au lieu de `format` : le motif serait faux pour lui. Pour rester honnête, la phrase devrait nommer les deux causes (« protégé par mot de passe, ou ancien .xls renommé »), donc on perd le motif précis de la décision 33 | Refusée : elle casse la distinction avec un `.xls` renommé (décision 33) |
+| D. Lire le répertoire du conteneur OLE2 (en-tête CFB, secteur du répertoire, entrées de 64 octets, noms en UTF-16LE) et y chercher les deux flux | Décide sur la structure réelle du conteneur, pas sur une fenêtre d'octets | Exacte pour toute taille et toute disposition ; ne dépend d'aucune fenêtre | Demande d'écrire un petit lecteur de conteneur OLE2 (en-têtes, secteurs, chaîne FAT), du code et des tests en plus pour une décision qui n'ouvre jamais le fichier ; risque de bogues sur un conteneur exotique | Refusée : code neuf disproportionné pour deux noms de flux |
 
 **Option A — marques en UTF-16LE dans les 16 Ko.**
 
 - **Raisons pour** : c'est la cause mesurée, ni plus ni moins. Le fichier créé par Excel porte les deux noms dans les 16 premiers Ko (`EncryptedPackage` à 1 152, `EncryptionInfo` à 3 328) ; il n'y a pas d'autre écart entre le test et le réel. La règle de la décision 33 reste entière : un `.xls` renommé n'a pas ces flux et reste `format`. Le coût est une constante et un test à mettre à jour.
 - **Raisons contre** : `TAILLE_ENTETE` (16 Ko) reste une convention. Sur un conteneur où le répertoire serait plus loin, le refus retomberait sur `format`. La mesure ne porte que sur un fichier (petit, 15 360 octets).
-- **Ce qu'il faudrait changer** : dans `importation.py`, `MARQUES_CHIFFREMENT` serait dérivée des deux noms encodés en UTF-16LE (`"EncryptionInfo".encode("utf-16-le")` et `"EncryptedPackage".encode("utf-16-le")`) ; la comparaison `marque in entete` reste la même. Dans `tests/test_importation.py`, `ENTETE_CHIFFRE` porterait `"EncryptionInfo".encode("utf-16-le")` et `"EncryptedPackage".encode("utf-16-le")` à la place des chaînes ASCII (la forme ASCII disparaîtrait du test factice, puisqu'elle n'existe pas dans un vrai conteneur) ; les tests `test_protege_par_mot_de_passe` et `test_contenu_ancien_sous_extension_recente` restent les gardes de la règle. Mesure de confirmation après correction : recréer un classeur chiffré dans Excel (dossier temporaire, supprimé après) et vérifier que `lister_feuilles` rend bien `protege`.
+- **Ce qui change** : dans `importation.py`, `MARQUES_CHIFFREMENT` est dérivée des deux noms encodés en UTF-16LE (`"EncryptionInfo".encode("utf-16-le")` et `"EncryptedPackage".encode("utf-16-le")`) ; la comparaison `marque in entete` reste la même. Dans `tests/test_importation.py`, `ENTETE_CHIFFRE` porte `"EncryptionInfo".encode("utf-16-le")` et `"EncryptedPackage".encode("utf-16-le")` à la place des chaînes ASCII (la forme ASCII a disparu du test factice, puisqu'elle n'existe pas dans un vrai conteneur) ; les tests `test_protege_par_mot_de_passe` et `test_contenu_ancien_sous_extension_recente` restent les gardes de la règle. Mesure de confirmation après correction : recréer un classeur chiffré dans Excel (dossier temporaire, supprimé après) et vérifier que `lister_feuilles` rend bien `protege`.
 
 **Option B — fenêtre plus grande ou fichier entier.**
 
@@ -1441,6 +1441,27 @@ Vérifié après la relecture : 276 tests OK, `etat_phase0.py` code 0, et la mes
 - **Raisons pour** : la seule qui ne dépend pas d'une fenêtre ; exacte par construction.
 - **Raisons contre** : c'est du code neuf pour reconnaître deux noms de flux, sans déchiffrement derrière ; un lecteur CFB minimal a ses propres cas limites (tailles de secteur, chaîne FAT, mini-répertoire) et demanderait ses propres tests. Proportionné seulement si un vrai fichier montre que l'en-tête de 16 Ko ne suffit pas.
 
-**Ce que je propose.** Option A : chercher `EncryptionInfo` et `EncryptedPackage` en UTF-16LE dans les 16 premiers Ko, et mettre le test factice au même format que le réel. C'est la cause mesurée dans la décision 51, le changement est le plus petit possible, la règle de la décision 33 ne bouge pas et aucune dépendance n'est ajoutée. La mesure de confirmation sur un vrai classeur chiffré (créé dans Excel, gardé en temporaire, supprimé) ferait passer A8 si elle rend `protege`. Si elle montrait que les marques manquent encore, l'option D serait la suite logique.
+**Décision (15/12/2026).** Option A retenue par vous : chercher `EncryptionInfo` et `EncryptedPackage` en UTF-16LE dans les 16 premiers Ko, et mettre le test factice au même format que le réel. C'est la cause mesurée dans la décision 51, le changement est le plus petit possible, la règle de la décision 33 ne bouge pas et aucune dépendance n'est ajoutée.
 
-**État** : proposition du 15/12/2026, non tranchée. Aucun code, aucun test et aucun autre texte changés ; à vous de choisir A, B, C ou D.
+**Résultat mesuré après correction.** Un vrai classeur `secret-a8.xlsx` a été créé dans Excel (feuille `Ventes`, deux colonnes `Date` et `Montant`, une ligne de données), enregistré avec un mot de passe à l'ouverture (`SaveAs` format 51, mot de passe `motdepasse-A8`) dans le dossier temporaire de la machine, hors dépôt et hors corpus, puis supprimé après la mesure.
+
+| Contrôle | Résultat |
+|---|---|
+| Taille | 15 360 octets |
+| 8 premiers octets | `d0 cf 11 e0 a1 b1 1a e1` : signature OLE2 |
+| Marque zip `PK` | absente : ce n'est pas un zip |
+| `EncryptedPackage` en UTF-16LE | présent à l'octet 1 152 (dans les 16 Ko) |
+| `EncryptionInfo` en UTF-16LE | présent à l'octet 3 328 (dans les 16 Ko) |
+| Les deux noms en ASCII | absents (`-1`) |
+| `lister_feuilles(secret-a8.xlsx)` | `FichierRefuse`, code **`protege`** |
+| Phrase rendue | « `secret-a8.xlsx` » : classeur protégé par mot de passe ; il ne peut pas être lu sans ce mot de passe |
+| Tests de `tests/test_importation.py` | 17 tests OK, dont `test_protege_par_mot_de_passe` et `test_contenu_ancien_sous_extension_recente` |
+
+**Conséquences.**
+
+- A8 est satisfait par la mesure du 15/12/2026 : un vrai classeur chiffré par Excel reçoit le code `protege` et une phrase explicite, sans être ouvert ni déchiffré.
+- La règle de la décision 33 reste entière : un ancien `.xls` renommé en `.xlsx` n'a pas ces flux et reste refusé avec le code `format` (test inchangé).
+- Aucune dépendance ajoutée, le schéma, les contrats et la spécification ne changent pas. La mesure sur un vrai fichier reste manuelle : le fichier est supprimé après la mesure et la CI ne rejoue que le test factice en UTF-16LE.
+- `TAILLE_ENTETE` (16 Ko) reste une convention : sur un conteneur dont le répertoire serait plus loin, le refus retomberait sur `format`. Un seul fichier a été mesuré ; l'option D serait la suite logique si un vrai fichier échouait malgré A.
+
+**État** : tranché le 15/12/2026, option A retenue et appliquée. `backend/app/importation.py` et `tests/test_importation.py` sont corrigés ; 17 tests d'import OK et mesure sur un vrai classeur chiffré en code `protege`.

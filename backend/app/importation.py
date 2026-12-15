@@ -46,9 +46,12 @@ EXTENSIONS_LUES = (".xlsx", ".xlsm")
 
 # Un fichier Office chiffré n'est pas un zip : c'est un conteneur OLE2 qui porte
 # les flux `EncryptionInfo` et `EncryptedPackage`. Ces marques permettent de
-# distinguer « protégé » de « corrompu » sans deviner (décision 33).
+# distinguer « protégé » de « corrompu » sans deviner (décision 33). Un conteneur
+# OLE2 écrit les noms de ses flux en UTF-16LE (décision 52).
 SIGNATURE_OLE2 = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
-MARQUES_CHIFFREMENT = (b"EncryptionInfo", b"EncryptedPackage")
+MARQUES_CHIFFREMENT = tuple(
+    nom.encode("utf-16-le") for nom in ("EncryptionInfo", "EncryptedPackage")
+)
 TAILLE_ENTETE = 16 * 1024
 
 

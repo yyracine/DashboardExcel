@@ -39,13 +39,14 @@ from backend.app.importation import (  # noqa: E402
 )
 
 SIGNATURE_OLE2 = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
-# En-tête d'un classeur Office chiffré : conteneur OLE2 et ses deux flux.
+# En-tête d'un classeur Office chiffré : conteneur OLE2 et ses deux noms de
+# flux en UTF-16LE, comme dans un vrai conteneur (décision 52).
 ENTETE_CHIFFRE = (
     SIGNATURE_OLE2
     + b"\x00" * 512
-    + b"EncryptionInfo"
+    + "EncryptionInfo".encode("utf-16-le")
     + b"\x00" * 64
-    + b"EncryptedPackage"
+    + "EncryptedPackage".encode("utf-16-le")
 )
 # Même conteneur sans marque de chiffrement : un ancien .xls renommé.
 ENTETE_ANCIEN = SIGNATURE_OLE2 + b"\x00" * 600

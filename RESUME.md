@@ -2,7 +2,7 @@
 
 *Lu au début de chaque session, réécrit à la fin de chaque session. Voir `AGENT.md` §8. Toute valeur ci-dessous a été observée, pas supposée.*
 
-**Dernière mise à jour : 14 décembre 2026.** Dernier commit poussé : voir `git log -1 --oneline` (aucun hash n'est écrit ici : il deviendrait faux dès le commit suivant). État de la CI : voir la page Actions du dépôt.
+**Dernière mise à jour : 15 décembre 2026.** Dernier commit poussé : voir `git log -1 --oneline` (aucun hash n'est écrit ici : il deviendrait faux dès le commit suivant). État de la CI : voir la page Actions du dépôt.
 
 ---
 
@@ -44,7 +44,7 @@ Le projet est découpé en phases. **La phase 0 est close** et **la phase 1 est 
 | `frontend/app/colonnes/page.tsx` | **T1.8 à T1.12.** Page E3 : tableau des colonnes (intitulé, type, rôle, complétude, badge de confiance, alertes, marque « bloquant »), aperçu des valeurs avec les fautes en rouge, question des dates avec ses deux lectures, lignes écartées, liste des conflits bloquants avec la correction attendue, bouton *Valider le tableau* désactivé pendant un conflit, contrat affiché ou refusé, réponses aux dates gardées et envoyées, numéro de version enregistré et historique du dataset, lignes écartées listées avec la possibilité d'en ajouter et de retirer les vôtres, type « vide (aucune valeur) » pour une colonne sans valeur, et colonnes laissées hors du contrat nommées après validation. |
 | `tests/` | 276 tests `unittest`, dont 7 pour la comparaison de gabarits, 22 pour la détection T1.1 et T1.5, 28 pour le profilage T1.2 et T1.9, 2 pour la lecture commune, 41 pour le contrat T1.3 et T1.11, 17 pour l'import T1.4, 1 qui exécute l'outil de preuve des formules, 15 pour l'écran E2, 22 pour les dates T1.7, 69 pour l'écran E3, 12 pour la lecture d'un contrat T1.13 et 40 pour la phase 0. |
 | `.github/workflows/tests.yml` | Suite complète à chaque push, `ubuntu-latest` + Python 3.13, `timeout-minutes: 10` (décision 23). |
-| `DECISIONS.md` | 48 arbitrages, chacun avec les options, la décision, les raisons, les conséquences. |
+| `DECISIONS.md` | 50 arbitrages, chacun avec les options, la décision, les raisons, les conséquences. |
 | `corpus/phase-0/kit-de-depart/` | 10 classeurs fictifs avec 5 pièges, stables byte pour byte (SHA-256 `d4684841…92b4cc`). |
 
 ## 3. Le corpus
@@ -269,7 +269,7 @@ Mesure faite sur le corpus présent : 10 classeurs du kit, 5 fichiers réels, 10
 |---|---|---|---|
 | A1 | en-têtes en ligne 3 | **passe** | `09-colonnes-creuses.xlsx` : en-tête ligne 3, données 4–303. `11-ventes-titre-et-date-texte.xlsx` : en-tête ligne 3, données 4–28. |
 | A2 | 3 feuilles listées, aucune analyse avant le choix | **passe** | `07-plusieurs-feuilles.xlsx` : 5 feuilles listées avec lignes, colonnes et zone, dont une vide et une masquée, chacune avec son alerte. `PANNES.xlsx` : 5 feuilles, dont 2 vides. `lister_feuilles` ne lit que les dimensions, aucune détection. |
-| A3 | 96 nombres et 4 « n/a » → `décimal`, badge *à vérifier*, 4 valeurs fautives | **écart assumé** (décision 49) | Classeur fabriqué : type `décimal`, confiance **fiable**, **0** valeur fautive et 4 **absences écrites** nommées à part. Le critère A3 se lit avec la décision 30 : « n/a » est une absence écrite, pas une faute. Écart assumé, comme celui de la décision 6 ; la spécification reste intacte. |
+| A3 | 96 nombres et 4 « n/a » → `décimal`, badge *à vérifier*, 4 valeurs fautives | **écart assumé** (décisions 49 et 50) | Classeur fabriqué : type `décimal`, confiance **fiable**, **0** valeur fautive et 4 **absences écrites** nommées à part. Le critère A3 se lit avec la décision 30 : « n/a » est une absence écrite, pas une faute. Le badge `fiable` avec des absences écrites est confirmé (décision 50, option A) : l'absence est dite par l'alerte et la raison « absence écrite » de l'aperçu. Écart assumé, comme celui de la décision 6 ; la spécification reste intacte. |
 | A4 | dates ambiguës → question explicite | **passe** | `04-dates-ambigues.xlsx` : 15 ambiguës, question posée avec les deux lectures (`03/04/2026` → 03/04 ou 04/03). `14-clients-dates-ambigues.xlsx` : 27. |
 | A5 | changement de type → profil recalculé | **passe** | `PANNES.xlsx` colonne A en `texte` : 56 fautives avec leur raison. `05-nombres-en-texte.xlsx` colonne B en `entier` : 11 fautives. |
 | A6 | colonne `date` sans date → bouton désactivé et message | **passe** | `PANNES.xlsx` colonne B en `date` : conflit « le type « date » ne lit aucune date dans 56 valeur(s) remplie(s) : choisissez un autre type, ou corrigez la colonne », validation refusée. La page désactive *Valider le tableau* quand un conflit existe (`page.tsx`, ligne 906). |
@@ -279,7 +279,7 @@ Mesure faite sur le corpus présent : 10 classeurs du kit, 5 fichiers réels, 10
 
 **Ce qui manque encore pour clore la phase 1**
 
-1. **A3** (tranché le 14/12/2026, décision 49) : écart assumé, la décision 30 est gardée. Question séparée, encore ouverte : le badge `fiable` est-il juste quand une colonne porte des absences écrites ?
+1. **A3** (tranché le 14/12/2026, décision 49) : écart assumé, la décision 30 est gardée. La question séparée du badge est close depuis le 15/12/2026 (décision 50, option A) : le badge reste `fiable` sur une colonne qui porte des absences écrites. L'écart A3 reste.
 2. **A8** : un vrai classeur protégé par mot de passe, ou une décision qui dit que l'en-tête OLE2 factice suffit.
 3. **A9** : 10 fichiers réels de plus (décision 16), et les quatre gabarits réels encore vides.
 4. **A9, suite** : le contrat de `12-effectifs-deux-niveaux.xlsx` est refusé (deux intitulés identiques) ; c'est le taux de 24 contrats valides sur 25. L'écran permet de renommer, le script non.
@@ -324,13 +324,15 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 - §46 : une ligne s'écarte par vous, la détection garde les siennes ; les trois routes reçoivent `exclues`, le profil se recalcule sans ces lignes, le contrat reçoit la réunion des deux listes, et une ligne hors zone, déjà écartée ou demandée deux fois est refusée (code `ligne`).
 - §47 : une colonne sans aucune valeur sort du contrat et la réponse la nomme (`colonnes_vides`) ; le schéma ne reçoit pas de type `vide`, le type `vide` renvoyé par l'écran est ignoré, et un type choisi par vous la fait entrer.
 - §48 : un contrat se relit sur un fichier de même structure ; la zone vient du contrat, la ligne d'en-tête est retrouvée par les intitulés (deux niveaux acceptés), un fichier qui ne correspond plus est refusé, et `regle_dates` est appliquée à la lecture par `dates.convertir`. Le schéma ne change pas : la ligne d'en-tête n'y entre pas.
-- §49 : A3 est un écart assumé — la décision 30 est gardée, « n/a » est une absence écrite et non une faute ; l'écart est écrit dans `RESUME.md`, la spécification reste intacte ; le badge `fiable` avec des absences écrites reste une question ouverte.
+- §49 : A3 est un écart assumé — la décision 30 est gardée, « n/a » est une absence écrite et non une faute ; l'écart est écrit dans `RESUME.md`, la spécification reste intacte. La question séparée du badge est tranchée par la décision 50.
+- §50 : le badge reste `fiable` sur une colonne qui porte des absences écrites (option A retenue le 15/12/2026) ; B (`à vérifier` pour tous types) et C (colonnes numériques seulement) sont refusées. Une absence écrite est un manque, dit par l'alerte, `absences_ecrites` et la raison « absence écrite » de l'aperçu, pas une irrégularité. Aucun code ni test changé.
 - `AGENT.md` §8 : `RESUME.md` ne cite **aucun hash de commit fixe** ; on écrit `git log -1 --oneline`, et « voir la page Actions » pour la CI. Seul le journal des sessions cite des hashes, car ils racontent un événement passé.
 
 ## 7. Historique des sessions
 
 | Date | Ce qui a été fait |
 |---|---|
+| 15/12/2026 | **Décision 50** (tranchée par vous) : le badge reste `fiable` sur une colonne qui porte des absences écrites (option A). §50 de `DECISIONS.md` compare trois options (A statu quo, B `à vérifier` pour tous types, C pour les colonnes numériques seulement) puis tranche : A retenue, B et C refusées, la question séparée de la décision 49 est close. La décision 30, le schéma et la spécification ne changent pas ; aucun code ni test. `RESUME.md` (§2, §5 sexdecies, §6, §7, §8, §9) suit. Non commité. |
 | 14/12/2026 | **Décision 49** (tranchée par vous) : A3 reste un écart assumé, la décision 30 est gardée (« n/a » est une absence écrite, pas une faute). L'écart A3 est écrit dans `RESUME.md` (§5 sexdecies, §6, §8). Aucun code, aucun test ni la spécification ne changent. La question du badge `fiable` avec des absences écrites reste ouverte. Commit `8585da9` (2 fichiers : `DECISIONS.md` et `RESUME.md`) poussé ; CI verte (run 49415934262, conclusion `success`). |
 | 14/12/2026 | Commit `fc6a29d` (T1.13, décision 48, relecture et mesure A1 à A9, 8 fichiers) poussé ; CI verte (run 49411943168, conclusion `success`). Les gabarits `01`, `05` et `06` sont restés hors index. |
 | 14/12/2026 | **T1.13** : le parcours complet sur tout le corpus. `backend/app/donnees.py` (`lire_contrat` : zone du contrat, en-tête retrouvé par les intitulés sur un ou deux niveaux, lignes écartées non lues, `regle_dates` appliquée par `dates.convertir`, colonnes hors contrat nommées) ; `scripts/bout_en_bout.py` (import → détection → profilage → contrat → lecture, 25 classeurs, codes 0/1/2, `--ordre` pour la mesure) ; `dates.convertir` partagé avec `dates.appliquer`. Correction trouvée : un en-tête sur deux lignes comptait sa seconde ligne comme une donnée (`validation._lignes`, `dates._colonne`). `DECISIONS.md` §48, 11 tests dans `test_donnees.py`. Mesure : 24 contrats valides sur 25 (96 %), 1 refusé (`12-effectifs-deux-niveaux.xlsx`, deux intitulés identiques), 0 erreur non gérée, 91 dates converties avec `--ordre jj/mm`. Relecture du même jour : code simplifié, une régression corrigée (feuille sans ligne de données), 3 tests de plus. Suite : 276 tests OK, `etat_phase0.py` code 0. |
@@ -389,18 +391,20 @@ Détail et raisons dans `DECISIONS.md`. Résumé des points qui contraignent le 
 1. **Remplir les quatre gabarits réels encore vides** (MASSE SALARIALE, MENAGER, PANNES, SALARIES), à la main et classeur ouvert : sans eux, `scripts/mesurer_detection.py` reste en code 2 et T1.1 ne peut pas être déclarée bonne.
 2. **Augmenter le corpus réel vers 15 classeurs** (décision 16) avant de conclure sur la détection. Dix classeurs d'épreuve existent (décision 41) et chacun a maintenant son gabarit (décision 42, mesure du dossier en code 0), mais ils sont inventés : ils ne remplacent aucun fichier réel.
 3. **T1.3 et T1.4 sont faites** : contrat de dataset (décision 32), import et liste des feuilles avec refus nommés (décision 33).
-4. **T1.5 à T1.12 sont faites** : lignes vides et colonnes (décision 34), écran E2 et correction de zone (décision 35), dates et numéros de série (décision 36), écran E3 de validation des colonnes (décision 37), recalcul du profil pour le type choisi (décision 39), règles bloquantes et messages (décision 40), contrat enregistré en versions numérotées (décision 43). La réponse aux dates entre dans le contrat avec la version 2 du schéma (décision 44) et elle reprofile sa colonne (décision 45) : faites le 13/12/2026. L'exclusion de lignes par vous est faite le 14/12/2026 (décision 46). **T1.13 est faite le 14/12/2026** (décision 48) : le parcours va de l'import à la lecture du contrat sur les 25 classeurs du corpus, et le taux de validation sans correction manuelle est mesuré à 24 sur 25. Les critères **A1 à A9** sont mesurés le 14/12/2026 (§5 sexdecies) : A1, A2, A4, A5, A6 et A7 passent ; A3 est un écart assumé (décision 49 : « n/a » est une absence écrite, pas une faute) ; A8 manque sur le corpus (aucun fichier protégé) ; A9 est partiel (0 erreur non gérée, mais 5 fichiers réels sur 15).
+4. **T1.5 à T1.12 sont faites** : lignes vides et colonnes (décision 34), écran E2 et correction de zone (décision 35), dates et numéros de série (décision 36), écran E3 de validation des colonnes (décision 37), recalcul du profil pour le type choisi (décision 39), règles bloquantes et messages (décision 40), contrat enregistré en versions numérotées (décision 43). La réponse aux dates entre dans le contrat avec la version 2 du schéma (décision 44) et elle reprofile sa colonne (décision 45) : faites le 13/12/2026. L'exclusion de lignes par vous est faite le 14/12/2026 (décision 46). **T1.13 est faite le 14/12/2026** (décision 48) : le parcours va de l'import à la lecture du contrat sur les 25 classeurs du corpus, et le taux de validation sans correction manuelle est mesuré à 24 sur 25. Les critères **A1 à A9** sont mesurés le 14/12/2026 (§5 sexdecies) : A1, A2, A4, A5, A6 et A7 passent ; A3 est un écart assumé (décisions 49 et 50 : « n/a » est une absence écrite, pas une faute, et le badge reste `fiable`) ; A8 manque sur le corpus (aucun fichier protégé) ; A9 est partiel (0 erreur non gérée, mais 5 fichiers réels sur 15).
 5. Après chaque étape : `.venv/Scripts/python scripts/etat_phase0.py; echo "CODE=$?"` doit rester à **0**, et la suite de tests doit passer.
 
 ## 9. Ce qui est modifié et non commité (au 15/12/2026)
 
 ```
+ M DECISIONS.md                                        (décision 50, à committer)
+ M RESUME.md                                           (décision 50 : §2, §5 sexdecies, §6, §7, §8, §9)
  M tests/verite-terrain/01-titre-et-commentaire.json   (rempli par l'utilisateur)
  M tests/verite-terrain/05-nombres-en-texte.json      (rempli par l'utilisateur)
  M tests/verite-terrain/06-sous-totaux-au-milieu.json (rempli par l'utilisateur)
 ```
 
-T1.1 à T1.13 sont commités et poussés, décision 48 comprise (T1.13, sa relecture et la mesure A1 à A9). La décision 49 (A3, écart assumé) est écrite dans `DECISIONS.md` et `RESUME.md`, commitée et poussée, avec une CI verte (journal §7). Les dix classeurs d'épreuve (décision 41), leurs dix gabarits (décision 42), le générateur, le `.gitignore`, le `--dossier` relatif de `mesurer_detection.py` et les deux notices sont commités et poussés, avec la relecture de T1.10. La CI se lit sur la page Actions du dépôt ; `git log -1 --oneline` donne le dernier commit.
+T1.1 à T1.13 sont commités et poussés, décision 48 comprise (T1.13, sa relecture et la mesure A1 à A9). La décision 49 (A3, écart assumé) est écrite dans `DECISIONS.md` et `RESUME.md`, commitée et poussée, avec une CI verte (journal §7). La décision 50 (badge `fiable`, option A) est écrite dans `DECISIONS.md` et `RESUME.md`, pas encore commitée. Les dix classeurs d'épreuve (décision 41), leurs dix gabarits (décision 42), le générateur, le `.gitignore`, le `--dossier` relatif de `mesurer_detection.py` et les deux notices sont commités et poussés, avec la relecture de T1.10. La CI se lit sur la page Actions du dépôt ; `git log -1 --oneline` donne le dernier commit.
 
 Ces trois fichiers appartiennent à l'utilisateur : ne pas les committer sans demande explicite (`AGENT.md` §3).
 

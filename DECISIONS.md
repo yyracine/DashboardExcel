@@ -1289,4 +1289,51 @@ Vérifié après la relecture : 276 tests OK, `etat_phase0.py` code 0, et la mes
 
 **Décision (14/12/2026).** Option A retenue par vous : la décision 30 est gardée, et l'écart A3 est écrit dans `RESUME.md` (§5 sexdecies, §6 et §8). Elle garde une distinction vraie (absence n'est pas faute), cohérente avec l'inventaire et le kit, déjà visible à l'écran, et ne demande aucun changement de code. L'option B aurait demandé de changer la décision 30, de trancher les trois points ci-dessus et de mettre les tests à jour.
 
-**État** : tranché le 14/12/2026. Aucun code et aucun test changés ; la spécification reste intacte. La question du badge `fiable` quand une colonne porte des absences écrites reste ouverte, séparée de cette décision.
+**État** : tranché le 14/12/2026. Aucun code et aucun test changés ; la spécification reste intacte. La question séparée du badge `fiable` quand une colonne porte des absences écrites a été tranchée le 15/12/2026 par la décision 50 (option A : le badge reste `fiable`).
+
+## 50. Le badge reste `fiable` sur une colonne qui porte des absences écrites (option A retenue le 15/12/2026)
+
+**La question.** La décision 49 garde la décision 30 (« n/a » est une absence écrite, pas une faute) et laisse ouverte une question séparée : le badge `fiable` est-il juste quand une colonne porte des absences écrites ? Aujourd'hui `validation._confiance` ne regarde que trois faits : une question de dates en attente (`ambigu`), un intitulé vide ou aucune valeur (`à vérifier`), des valeurs fautives (`à vérifier`). Une colonne de 96 nombres et 4 « n/a » sort donc avec le type `décimal`, une complétude de 100 % (l'absence écrite compte comme remplie, décision 30), **`fiable`**, 0 valeur fautive et 4 absences écrites nommées dans `absences_ecrites`, une alerte et l'aperçu de l'écran E3 (raison « absence écrite »).
+
+**Ce qui ne change dans aucune option.**
+
+- La décision 30 reste entière : une absence écrite n'est jamais une valeur fautive.
+- La spécification ne se modifie pas : le critère A3 demande aussi les 4 valeurs dans les fautives, ce qu'aucune option ci-dessous ne donne. A3 reste donc un écart assumé dans `RESUME.md`, avec un écart plus ou moins large sur le badge.
+- Le vocabulaire de confiance reste les trois mots de la décision 32 (`fiable`, `à vérifier`, `ambigu`), écrits dans le contrat et l'écran. Un quatrième mot ou un badge composé (« fiable, 4 absences ») demanderait une décision et un changement de schéma : écarté d'avance, l'information est déjà dans les alertes.
+- Les contrats déjà enregistrés ne sont pas réécrits : ils gardent le badge et les alertes de leur validation.
+
+**Les options.**
+
+| Option | Effet sur le badge | Avantage principal | Réserve principale | Verdict |
+|---|---|---|---|---|
+| A. Garder `fiable` (statu quo) | Le badge ne bouge pas ; l'absence est dite par l'alerte, l'aperçu et `absences_ecrites` | Cohérent avec les cellules vides et la complétude ; aucun code à changer | Deux signaux verts (complétude 100 %, `fiable`) alors que 4 cellules ne portent aucune donnée | **Retenue le 15/12/2026** |
+| B. `à vérifier` dès qu'une colonne porte au moins une absence écrite, tous types | La colonne à 4 « n/a » passe à `à vérifier` ; les 4 valeurs restent des absences, pas des fautes | Le badge dit « à regarder », comme le demande A3 pour le badge ; une seule règle pour tous les types | Touche aussi les colonnes de texte (un « - » ou « inconnu » dans un libellé) ; demande un fait non borné (`absences_total`) et la mise à jour de `_confiance` et de textes | Refusée |
+| C. Comme B, mais seulement pour les colonnes numériques (`entier`, `décimal`) | Une colonne de nombres à « n/a » passe à `à vérifier` ; une colonne de texte garde `fiable` | Limite le bruit sur les colonnes de texte | La même cellule ferait ou non baisser le badge selon le type choisi : changer de type changerait le badge d'une cellule qui n'a pas changé | Refusée |
+
+**Option A — garder `fiable` (statu quo).**
+
+- **Raisons pour** : le badge dit si les valeurs qui existent se lisent comme le type retenu, pas si la colonne est complète. Une absence écrite est reconnue et nommée ; elle n'est pas une valeur illisible. C'est déjà ce que fait le produit pour une cellule **vide** : une colonne de 96 nombres et 4 cellules vides garde `fiable`, et la complétude (96 %) le dit. Faire baisser le badge pour « n/a » alors qu'une cellule vide ne le fait pas créerait deux poids pour deux façons de dire « pas de valeur ».
+- **Rien n'est caché** : l'alerte du profil dit « 4 absence(s) écrite(s) (ligne …, « n/a ») : la cellule n'est pas vide, elle ne porte pas de donnée » ; l'aperçu E3 donne la raison « absence écrite » pour chaque cellule ; le contrat porte l'alerte et `absences_ecrites` n'est pas dans le contrat mais l'alerte, elle, y est. Le badge n'est pas le seul signal.
+- **Raisons contre** : sur l'écran E3, le badge `fiable` est affiché en vert ; un lecteur peut le lire seul et conclure que rien n'est à regarder. Et la complétude affiche 100 % pour une colonne à 4 « n/a », donc deux indicateurs verts alors que 4 cellules ne portent aucune donnée. Avec A, l'écart A3 reste sur deux points (badge et valeurs fautives).
+- **Coût** : aucun code, aucun test. La phrase de la décision 49 « question séparée » reste vraie, et la proposition est refermée.
+
+**Option B — `à vérifier` dès qu'une absence écrite est présente.**
+
+- **Raisons pour** : « à vérifier » ne dit pas « faute » : la décision 30 est gardée, les 4 valeurs restent des absences hors `fautives_total`. Le badge dit alors « cette colonne ne se valide pas sans un coup d'œil », ce qui est prudent pour une colonne de nombres qui porte des cellules sans donnée. Le badge rejoint la lettre du critère A3, sans toucher à la spécification.
+- **Raisons contre** : la règle touche tous les types, car `_absence_ecrite` s'applique déjà à tous les types. Une colonne `Libellé` qui porte un tiret « - » passerait de `fiable` à `à vérifier` comme une colonne de montants. C'est défendable (l'absence est une absence quel que soit le type), mais cela fait baisser le badge de colonnes que personne n'aurait eu l'idée de vérifier.
+- **Ce qu'il faudrait changer** : `profilage.profiler_colonne` doit rendre un compte total des absences, par exemple `absences_total`, comme `fautives_total` : la liste `absences_ecrites` est bornée par `limite` (10 par défaut, `len(valeurs)` pour l'écran E3), et `_confiance` ne doit pas dépendre d'une liste tronquée. `validation._confiance` regarde ensuite `absences_total`. La docstring de `_confiance`, la phrase de la décision 37 (« `à vérifier` quand la colonne n'a pas d'intitulé, aucune valeur ou des valeurs fautives ») et la phrase de la décision 49 sont amendées. Le schéma du contrat ne change pas.
+- **Tests** : `test_confiance_des_colonnes` (colonnes sans absence), `test_absence_ecrite_n_est_pas_une_faute` (profil, pas confiance) et `TestAbsences` (qui ne regarde que les raisons de l'aperçu) restent vrais ; il faut un test de plus dans `test_validation.py` : une colonne avec une absence écrite passe à `à vérifier`, ses valeurs fautives restent à 0, et une colonne de texte avec un « - » aussi (si B est retenu pour tous les types).
+- **Effet visible** : sur le même fichier, un contrat enregistré avant garde `fiable`, un contrat enregistré après dirait `à vérifier` : deux versions peuvent différer sans que les données aient changé. Les tests de bout en bout ne comptent que les niveaux de confiance, donc la mesure de T1.13 n'est pas contredite.
+- **A3** : le badge passe à *à vérifier*, mais les 4 valeurs restent des absences, pas des fautives : A3 reste un écart, réduit à ce point.
+
+**Option C — comme B, seulement pour les colonnes numériques.**
+
+- **Raisons pour** : elle vise le cas qui gêne (une colonne de nombres avec « n/a ») sans faire baisser le badge des colonnes de texte, où une absence écrite est souvent une saisie normale.
+- **Raisons contre** : la confiance dépendrait du type retenu. Une colonne `Mixte` ou `Texte` ne verrait pas ses « n/a », une colonne `Décimal` les verrait : la même cellule changerait le badge selon un choix de type, alors que la cellule n'a pas changé. C'est le reproche fait à l'option B de la décision 49. Et le profilage, lui, traite déjà l'absence de la même façon pour tous les types : il y aurait deux règles au lieu d'une. Coût de code supérieur à B pour une règle moins simple.
+
+**Décision (15/12/2026).** Option A retenue par vous : le badge reste `fiable` sur une colonne qui porte des absences écrites, et la question ouverte par la décision 49 est close. La raison : la confiance du produit répond à « les valeurs lues sont-elles régulières pour ce type ? » ; la complétude et les alertes répondent à « manque-t-il des données ? ». Une absence écrite est un manque, dit par l'alerte du profil, par `absences_ecrites` et par la raison « absence écrite » de chaque cellule dans l'aperçu E3 ; ce n'est pas une irrégularité. Faire baisser le badge pour « n/a » mais pas pour une cellule vide laisserait une incohérence, et la supprimer demanderait de rouvrir la décision 30.
+
+- **Options B et C refusées** : B ferait baisser le badge des colonnes de texte qui portent un « - » ou « inconnu », et demanderait un fait non borné (`absences_total`) pour une condition de plus dans `_confiance` ; C ferait dépendre le badge du type choisi.
+- **Conséquences assumées** : l'écart A3 reste écrit dans `RESUME.md`, sur deux points (badge `fiable` au lieu de *à vérifier*, et 4 absences écrites au lieu de 4 valeurs fautives). Un lecteur du seul badge vert voit une colonne qui se lit correctement ; les 4 cellules sans donnée sont nommées par l'alerte et l'aperçu. La complétude affichée à 100 % avec 4 « n/a » vient de la décision 30 (l'absence écrite compte comme remplie), pas de cette décision.
+
+**État** : tranché le 15/12/2026, option A retenue. Aucun code, aucun test, aucun contrat et aucune spécification ne changent ; la décision 30 et le schéma restent intacts. La question séparée de la décision 49 est close.
